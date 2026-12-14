@@ -928,6 +928,11 @@ void ScreenshotOverlayWindow::hideForNativeSurfaceRelease() {
 void ScreenshotOverlayWindow::releaseNativeSurface() {
     hideForNativeSurfaceRelease();
     clearScrollingResultPreview();
+#ifdef Q_OS_LINUX
+    // The native surface is about to be destroyed. LayerShellQt config is tied
+    // to the QWindow, so the next created surface must be configured again.
+    m_layerShellConfigured = false;
+#endif
 
     // A child top-level QWidget is not necessarily WA_NativeWindow, so destroy()
     // does not recursively release it. Release the preview before its owner;
@@ -951,6 +956,14 @@ void ScreenshotOverlayWindow::restoreNativeSurface() {
 
     initializeScreenshotSurface();
     static_cast<void>(winId());
+#ifdef Q_OS_LINUX
+    // Configure the freshly created QWindow before it is shown. Configuring
+    // only in showEvent is too late for pooled windows: the previous surface
+    // was already a layer surface, so a stale "configured" flag used to leave
+    // the recreated window as a normal toplevel placed in the work area.
+    m_layerShellConfigured = false;
+    configureLayerShell();
+#endif
     hide();
 }
 
@@ -981,6 +994,18 @@ void ScreenshotOverlayWindow::initializeScreenshotSurface() {
 }
 
 bool ScreenshotOverlayWindow::event(QEvent* event) {
+#ifdef Q_OS_LINUX
+    if (event != nullptr && event->type() == QEvent::WinIdChange) {
+        // LayerShellQt settings live on the QWindow. Qt may replace it between
+        // captures; re-apply the surface role instead of keeping a stale flag.
+        m_layerShellConfigured = false;
+        const bool handled = QWidget::event(event);
+        if (isVisible()) {
+            configureLayerShell();
+        }
+        return handled;
+    }
+#endif
     if (event != nullptr && forwardCanvasInputEvent(event)) {
         return true;
     }

@@ -628,10 +628,15 @@ void ScreenshotFloatingToolPaletteWindow::hideEvent(QHideEvent* event) {
 }
 
 void ScreenshotFloatingToolPaletteWindow::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);
 #ifdef Q_OS_LINUX
-    configureLayerShell();
+    // LayerShellQt must be configured before the platform surface is created;
+    // configuring after QWidget::showEvent can leave a plain xdg_toplevel.
+    if (!m_layerShellConfigured) {
+        static_cast<void>(winId());
+        configureLayerShell();
+    }
 #endif
+    QWidget::showEvent(event);
     applyPlacementScreen();
     const qreal currentDpr = currentWindowDevicePixelRatio();
     if (m_lastAppliedWindowDevicePixelRatio <= 0.0 ||
@@ -672,7 +677,11 @@ void ScreenshotFloatingToolPaletteWindow::configureLayerShell() {
     layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
                       LayerShellQt::Window::AnchorLeft);
     layer->setExclusiveZone(-1);
-    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    // The toolbar is a pointer-only surface unless one of its inline editors is
+    // active. Requesting keyboard interactivity here made KWin activate the
+    // toolbar on every selection, stealing focus from the overlay (and from the
+    // application the user was typing in). Editing toggles this on demand.
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityNone);
     layer->setScope(QStringLiteral("snow-shot-palette"));
     m_layerShellConfigured = true;
     updateLayerShellMargins();
@@ -1380,6 +1389,15 @@ void ScreenshotFloatingToolPaletteWindow::registerMaterializedScope(QWidget* sco
 
 void ScreenshotFloatingToolPaletteWindow::setKeyboardFocusPolicy(bool enabled) {
     const QScopedValueRollback<bool> changingPolicy(m_changingKeyboardFocusPolicy, true);
+#ifdef Q_OS_LINUX
+    // On a layer-shell surface the compositor owns keyboard focus. Toggling the
+    // Qt window flag can recreate the surface and drop the layer-shell role, so
+    // use the protocol property instead while the palette is layer-managed.
+    if (m_layerShellConfigured) {
+        updateLayerShellKeyboardInteractivity(enabled);
+        return;
+    }
+#endif
 #if defined(Q_OS_WIN) || defined(_WIN32)
     const WId nativeId = winId();
 #endif
@@ -1392,6 +1410,25 @@ void ScreenshotFloatingToolPaletteWindow::setKeyboardFocusPolicy(bool enabled) {
     static_cast<void>(native::setKeyboardFocusEnabled(nativeId, enabled));
 #endif
 }
+
+#ifdef Q_OS_LINUX
+void ScreenshotFloatingToolPaletteWindow::updateLayerShellKeyboardInteractivity(bool enabled) {
+    if (!m_layerShellConfigured) {
+        return;
+    }
+    QWindow* handle = windowHandle();
+    if (handle == nullptr) {
+        return;
+    }
+    LayerShellQt::Window* layer = LayerShellQt::Window::get(handle);
+    if (layer == nullptr) {
+        return;
+    }
+    layer->setKeyboardInteractivity(enabled
+                                        ? LayerShellQt::Window::KeyboardInteractivityOnDemand
+                                        : LayerShellQt::Window::KeyboardInteractivityNone);
+}
+#endif
 
 void ScreenshotFloatingToolPaletteWindow::beginKeyboardFocusInteraction(QWidget* editor) {
     if (editor == nullptr) {
@@ -1412,6 +1449,22 @@ void ScreenshotFloatingToolPaletteWindow::beginKeyboardFocusInteraction(QWidget*
     }
 #endif
     editor->setFocus(Qt::MouseFocusReason);
+#ifdef Q_OS_LINUX
+    if (m_layerShellConfigured) {
+        // The keyboard-interactivity change is committed with the next surface
+        // commit. Ask for activation again after KWin has processed it.
+        const quint64 generation = m_keyboardFocusInteractionGeneration;
+        QTimer::singleShot(50, this, [this, generation]() {
+            if (!m_keyboardFocusInteractionActive ||
+                m_keyboardFocusInteractionGeneration != generation) {
+                return;
+            }
+            if (QWindow* handle = windowHandle()) {
+                handle->requestActivate();
+            }
+        });
+    }
+#endif
 }
 
 void ScreenshotFloatingToolPaletteWindow::endKeyboardFocusInteraction(QWidget* editor) {
@@ -1427,6 +1480,11 @@ void ScreenshotFloatingToolPaletteWindow::endKeyboardFocusInteraction(QWidget* e
     ++m_keyboardFocusInteractionGeneration;
     const bool acceptsFocus = !windowFlags().testFlag(Qt::WindowDoesNotAcceptFocus);
     setKeyboardFocusPolicy(acceptsFocus);
+#ifdef Q_OS_LINUX
+    // The toolbar itself is pointer-only even when its design permits focus
+    // for editors; return the keyboard to the capture overlay once editing ends.
+    updateLayerShellKeyboardInteractivity(false);
+#endif
 
     QWidget* owner =
         m_transientOwnerWindow != nullptr ? m_transientOwnerWindow.data() : parentWidget();

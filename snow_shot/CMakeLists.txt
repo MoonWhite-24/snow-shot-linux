@@ -7681,6 +7681,16 @@ if(SNOW_SHOT_BUILD_TESTS)
         Qt6::Widgets
         snow_draw_engine_qt_canvas
     )
+    if(UNIX AND NOT APPLE AND TARGET LayerShellQt::Interface)
+        target_link_libraries(snow-shot-screenshot-selection-toolbar-hover-tests PRIVATE
+            LayerShellQt::Interface)
+    endif()
+    if(UNIX AND NOT APPLE AND TARGET Wayland::Client)
+        target_sources(snow-shot-screenshot-selection-toolbar-hover-tests PRIVATE
+            src/platform/linux/waylandcapabilities.cpp)
+        target_link_libraries(snow-shot-screenshot-selection-toolbar-hover-tests PRIVATE
+            Wayland::Client)
+    endif()
     add_test(
         NAME snow-shot-screenshot-selection-toolbar-hover-tests
         COMMAND snow-shot-screenshot-selection-toolbar-hover-tests
@@ -8235,6 +8245,16 @@ if(SNOW_SHOT_BUILD_TESTS)
         Qt6::Widgets
         snow_draw_engine_qt_canvas
     )
+    if(UNIX AND NOT APPLE AND TARGET LayerShellQt::Interface)
+        target_link_libraries(snow-shot-floating-toolbar-drag-tests PRIVATE
+            LayerShellQt::Interface)
+    endif()
+    if(UNIX AND NOT APPLE AND TARGET Wayland::Client)
+        target_sources(snow-shot-floating-toolbar-drag-tests PRIVATE
+            src/platform/linux/waylandcapabilities.cpp)
+        target_link_libraries(snow-shot-floating-toolbar-drag-tests PRIVATE
+            Wayland::Client)
+    endif()
     if(WIN32)
         target_link_libraries(snow-shot-floating-toolbar-drag-tests PRIVATE
             comctl32
@@ -8355,6 +8375,19 @@ if(SNOW_SHOT_BUILD_TESTS)
     target_link_libraries(snow-shot-color-picker-lifecycle-tests PRIVATE
         snow_shot_diagnostics snow_shot_storage snow_shot_window_shortcuts
         snow_draw_engine_qt_canvas ant_design_qt adqt_icon_core ant_design_icons_qt Qt6::Widgets)
+    if(UNIX AND NOT APPLE AND TARGET LayerShellQt::Interface)
+        target_link_libraries(snow-shot-color-picker-lifecycle-tests PRIVATE
+            LayerShellQt::Interface)
+    endif()
+    if(UNIX AND NOT APPLE AND TARGET Wayland::Client)
+        target_sources(snow-shot-color-picker-lifecycle-tests PRIVATE
+            src/platform/linux/waylandcapabilities.cpp)
+        target_link_libraries(snow-shot-color-picker-lifecycle-tests PRIVATE
+            Wayland::Client)
+    endif()
+    if(UNIX AND NOT APPLE AND TARGET X11::X11)
+        target_link_libraries(snow-shot-color-picker-lifecycle-tests PRIVATE X11::X11)
+    endif()
     if(WIN32)
         target_link_libraries(snow-shot-color-picker-lifecycle-tests PRIVATE comctl32)
     elseif(APPLE)

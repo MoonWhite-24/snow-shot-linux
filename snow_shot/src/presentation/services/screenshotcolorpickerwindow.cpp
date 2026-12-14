@@ -13,6 +13,7 @@
 #include <QFont>
 #include <QFontMetrics>
 #include <QEvent>
+#include <QGuiApplication>
 #include <QPainter>
 #include <QPainterPath>
 #include <QWindow>
@@ -41,6 +42,20 @@ constexpr int kCursorGap = 16;
 const QColor kFallbackPanelBackground(255, 255, 255);
 const QColor kFallbackPanelTextColor(38, 38, 38);
 const QColor kShadowColor(0, 0, 0, 28);
+
+bool pickerEmbedsInOwner(const QWidget* owner) {
+#ifdef Q_OS_LINUX
+    // On Wayland the capture overlay already covers the whole output. A child
+    // widget stays inside that layer surface, so the preview cannot become a
+    // separate top-level that the compositor may focus (which swallowed the
+    // overlay's keyboard shortcuts on KWin).
+    return owner != nullptr &&
+           QGuiApplication::platformName().startsWith(QStringLiteral("wayland"));
+#else
+    Q_UNUSED(owner);
+    return false;
+#endif
+}
 
 Qt::WindowFlags colorPickerWindowFlags() {
     // The panel paints its own shadow. Cocoa otherwise builds a native shadow from
@@ -180,7 +195,7 @@ ScreenshotColorPickerWindow::ScreenshotColorPickerWindow(QWidget* parent)
 }
 
 void ScreenshotColorPickerWindow::setOwnerWindow(QWidget* owner) {
-    if (parentWidget() == owner && isWindow()) {
+    if (parentWidget() == owner && (isWindow() || pickerEmbedsInOwner(owner))) {
         return;
     }
 #if defined(SNOW_SHOT_BENCH_INTERNALS)
@@ -189,7 +204,8 @@ void ScreenshotColorPickerWindow::setOwnerWindow(QWidget* owner) {
 
     hidePicker();
     m_preparedSurfaceDevicePixelRatio = 0.0;
-    setParent(owner, colorPickerWindowFlags());
+    const bool embedded = pickerEmbedsInOwner(owner);
+    setParent(owner, embedded ? Qt::Widget : colorPickerWindowFlags());
     setAttribute(Qt::WA_TranslucentBackground, true);
     setAttribute(Qt::WA_NoSystemBackground, true);
     setAttribute(Qt::WA_ShowWithoutActivating, true);
@@ -197,6 +213,14 @@ void ScreenshotColorPickerWindow::setOwnerWindow(QWidget* owner) {
     setFocusPolicy(Qt::NoFocus);
 
     if (owner == nullptr) {
+        return;
+    }
+
+    if (embedded) {
+        // The picker is painted inside the overlay surface; no native window,
+        // no focus and no transient relationship are needed on Wayland.
+        move(owner->rect().center() - rect().center());
+        raise();
         return;
     }
 
@@ -216,6 +240,10 @@ void ScreenshotColorPickerWindow::setOwnerWindow(QWidget* owner) {
 
 void ScreenshotColorPickerWindow::prepareNativeSurface() {
     if (isVisible()) {
+        return;
+    }
+    if (parentWidget() != nullptr && !isWindow()) {
+        // Embedded in the overlay on Wayland: no native surface to prepare.
         return;
     }
 
@@ -315,6 +343,17 @@ void ScreenshotColorPickerWindow::updatePicker(
     if (!wasVisible) {
         show();
         raise();
+#ifdef Q_OS_LINUX
+        // The picker is a keyboard-less, input-transparent tool window. Some
+        // Wayland compositors still make a newly mapped transient the active
+        // window, which would swallow the overlay's Esc/Enter/tool shortcuts.
+        // Hand keyboard focus back to the capture overlay that owns the picker.
+        if (QWidget* owner = parentWidget()) {
+            if (QWindow* ownerHandle = owner->windowHandle()) {
+                ownerHandle->requestActivate();
+            }
+        }
+#endif
     }
     if (previewChanged || coordinatesChanged) {
         update();
@@ -563,6 +602,19 @@ bool ScreenshotColorPickerWindow::updatePosition(const QPointF& overlayLocalPosi
     const QSize panelSize(std::max(1, ownSize.width() - kShadowMargin * 2),
                           std::max(1, ownSize.height() - kShadowMargin * 2));
     QPoint cursorPosition = overlayLocalPosition.toPoint();
+    if (owner != nullptr && !isWindow()) {
+        // Embedded in the overlay on Wayland: work entirely in overlay-local
+        // coordinates so the preview follows the cursor without a top-level.
+        const QRect bounds(QPoint(0, 0), owner->size());
+        const QPoint panelPosition = ScreenshotGeometryMapper::cursorPanelPosition(
+            cursorPosition, panelSize, bounds, kCursorGap);
+        const QPoint targetPosition = panelPosition - QPoint(kShadowMargin, kShadowMargin);
+        if (pos() == targetPosition) {
+            return false;
+        }
+        move(targetPosition);
+        return true;
+    }
     QRect bounds;
     if (owner != nullptr) {
         const QPoint ownerOrigin = owner->mapToGlobal(QPoint());

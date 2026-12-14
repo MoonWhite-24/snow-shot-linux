@@ -879,10 +879,15 @@ bool ScreenshotSelectionToolbarWidget::event(QEvent* event) {
 }
 
 void ScreenshotSelectionToolbarWidget::showEvent(QShowEvent* event) {
-    QWidget::showEvent(event);
 #ifdef Q_OS_LINUX
-    configureLayerShell();
+    // Only a top-level toolbar owns a layer surface. Once the widget is
+    // reparented into the capture overlay its surface belongs to the overlay.
+    if (isWindow() && !m_layerShellConfigured) {
+        static_cast<void>(winId());
+        configureLayerShell();
+    }
 #endif
+    QWidget::showEvent(event);
     // The toolbar is pooled with its overlay. Paint the prepared state during
     // showEvent so a layered child surface cannot expose its previous frame
     // while an asynchronous update is still pending.
@@ -900,6 +905,13 @@ void ScreenshotSelectionToolbarWidget::moveEvent(QMoveEvent* event) {
 void ScreenshotSelectionToolbarWidget::configureLayerShell() {
 #ifdef Q_OS_LINUX
     if (m_layerShellConfigured) {
+        return;
+    }
+    // The toolbar is reparented into the capture overlay during a selection.
+    // A child widget has no QWindow of its own, so windowHandle() would return
+    // the overlay's handle and these property writes would overwrite the
+    // overlay's layer-shell role (layer, anchors and scope).
+    if (!isWindow()) {
         return;
     }
     if (QGuiApplication::platformName() != QLatin1String("wayland") ||

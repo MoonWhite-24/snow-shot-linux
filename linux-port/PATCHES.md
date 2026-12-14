@@ -1136,3 +1136,88 @@ Wayland 窗口，而不是失效。
     无条件使用 Qt 6.9 的 `QWindow::safeAreaMargins()` /
     `QEvent::SafeAreaMarginsChange` 而无法编译；生产代码已用
     `QT_VERSION >= 6.9` 保护，该失败与本次 X11 改动无关。
+
+## 2026-12-14 晚：Wayland 覆盖层复用、工具栏焦点与取色器修复
+
+用户反馈三个问题：选区无法到屏幕最底部；工具条上的小工具不可用；
+截图时键盘输入被打断或被抢。复现与修复如下。
+
+### 1. 覆盖层在第二次截图后丢失 layer-shell 角色（底部无法到底）
+
+- 根因：覆盖层池在每次截图结束时 `releaseNativeSurface()` 销毁原生窗口，
+  下一次开始时 `restoreNativeSurface()` 重新 `winId()`。但
+  `m_layerShellConfigured` 没有随原生窗口销毁而复位；下一次 `showEvent`
+  里 `configureLayerShell()` 直接提前返回，新窗口保持普通 xdg_toplevel。
+  KWin 把它按工作区放置为 1536×832（layer 2），而截图画布模型仍是
+  1536×864，底部 32 dp 无法选中；面板也在它上面。
+- 修复：
+  - `releaseNativeSurface()`、`restoreNativeSurface()` 复位该标志；
+  - `restoreNativeSurface()` 在 `winId()` 之后、`hide()/show()` 之前调用
+    `configureLayerShell()`；
+  - 处理 `QEvent::WinIdChange`，窗口句柄被 Qt 替换时重新配置；
+  - 工具栏/浮动工具面板同样改为在 `showEvent` 里先 `winId()` 配置
+    layer-shell，再调用 `QWidget::showEvent()`，避免同样“设置太晚”的
+    问题（Qt 会警告 `Cannot set shell integration while there's already a
+    shell surface created`）。
+- 验证：同一进程连续截图两次，KWin 中覆盖层始终为全屏 1920×1080、
+  layer 3（AboveLayer）；拖选到屏幕最底后快速保存得到 1701×980 的 PNG，
+  右下角测试色块完整出现在最底边。
+
+### 2. 取色器顶层窗口抢键盘
+
+- 根因：截图开始时取色器预览是一个 160×214 的 `Qt::Tool` 顶层窗口。
+  它虽然设置了 `WA_ShowWithoutActivating` / `WindowDoesNotAcceptFocus` /
+  `WindowTransparentForInput`，KWin 仍会在它映射时把它设为活动窗口。
+  结果覆盖层没有键盘焦点，Esc/Enter/工具快捷键都落到这个空白预览窗上，
+  表现为“输入被打断/被抢”。
+- 修复：在 Wayland 上把取色器改为覆盖层内部的子控件（`Qt::Widget`），
+  按覆盖层局部坐标定位，不再创建原生顶层，也不调用 `create()` /
+  `setScreen()` / transient 设置；第一次显示时请求激活覆盖层。
+- 验证：截图一打开 KWin 里只剩全屏覆盖层，没有 160×214 窗口；直接按
+  Esc 即可关闭（无需先点画布），覆盖层为活动窗口。
+
+### 3. 浮动工具面板抢焦点
+
+- 根因：`ScreenshotFloatingToolPaletteWindow` 的 layer-shell 表面固定使用
+  `KeyboardInteractivityOnDemand`；选区出现后面板被 KWin 激活，键盘焦点从
+  覆盖层转移到工具条。同时 `setKeyboardFocusPolicy()` 通过
+  `QWindow::setFlag(WindowDoesNotAcceptFocus)` 切换焦点，在 Wayland 上可能
+  重建窗口表面、丢失 layer-shell 角色。
+- 修复：
+  - layer-shell 面板默认 `KeyboardInteractivityNone`（仍然接收鼠标，已验证
+    点击工具按钮可正常切换工具并绘制）；
+  - 只有面板内联编辑器真正开始编辑时才临时 `OnDemand` 并请求激活，结束
+    编辑后恢复 `None`；
+  - layer-shell 已配置时不再改 Qt 的 `WindowDoesNotAcceptFocus` 标志，避免
+    重建表面。
+- 验证：选区完成后 KWin 活动窗口仍是覆盖层，工具面板为非活动；
+  点击“图形”工具后在画布上拖动画出红色矩形，快速保存的 PNG 中矩形存在。
+
+### 4. 子控件误改覆盖层 surface
+
+- `ScreenshotSelectionToolbarWidget` 在选区后会被 `setParent(overlay)` 成为
+  覆盖层的子控件；此时 `windowHandle()` 返回的是覆盖层的 QWindow。原
+  `configureLayerShell()` 会把覆盖层的 layer/anchors/scope 改写为工具条的
+  配置。现增加 `isWindow()` 守卫，子控件状态不再触碰覆盖层表面。
+
+### 5. 验收
+
+- 环境：Xvfb 1920×1080 内运行 KWin 6.3.6（`--x11-display` 窗口模式），
+  1536×864 逻辑输出、scale 1.25；私有 D-Bus；用模拟的
+  `org.kde.KWin.ScreenShot2` 提供 1920×1080 测试帧。
+- 用户视角流程（同一实例连续两次截图）：
+  1. 第一次截图：覆盖层全屏 layer 3；拖选到最底 → 快速保存
+     1701×980 PNG，底边内容完整。
+  2. 第二次截图：覆盖层仍为全屏 layer 3（修复前会变成工作区普通窗口）；
+     选区后直接按 `1` 切换图形工具（无需先点击画布）；点击工具面板的
+     “图形”按钮同样有效；拖动画出矩形，快速保存 1701×901 PNG，矩形存在。
+  3. 打开截图后直接按 Esc 可取消；KWin 活动窗口是覆盖层，不是取色器或
+     工具面板。
+- 单元测试（Qt offscreen）：`snow-shot-color-picker-lifecycle-tests`、
+  `snow-shot-screenshot-selection-toolbar-hover-tests`、
+  `snow-shot-floating-toolbar-drag-tests` 退出码 0。为使这些测试目标能编译
+  layer-shell 代码，CMake 为相关测试补充了 `LayerShellQt::Interface`、
+  `Wayland::Client`、`X11::X11` 及 `waylandcapabilities.cpp` 依赖。
+- 输入法检查：fcitx5 正常运行，Wayland 前端与 Rime 输入法已加载；
+  `QT_IM_MODULE`/`GTK_IM_MODULE`/`XMODIFIERS` 均为 fcitx；无崩溃日志。
+  本次“输入被打断”不是输入法故障，而是上面的焦点窗口问题。

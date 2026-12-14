@@ -140,6 +140,9 @@ class ScreenshotFloatingToolPaletteWindow : public QWidget {
     void registerMaterializedScope(QWidget* scope);
     void prewarmScopeIcons(QWidget* scope);
     void setKeyboardFocusPolicy(bool enabled);
+#ifdef Q_OS_LINUX
+    void updateLayerShellKeyboardInteractivity(bool enabled);
+#endif
     QSize fixedWindowSizeHint() const;
     QPoint contentOffset() const;
     QPointF dragPositionForEvent(const QPoint& globalPosition) const;
