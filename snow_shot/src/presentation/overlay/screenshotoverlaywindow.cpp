@@ -22,6 +22,7 @@
 #include <QImage>
 #include <QScreen>
 #include "../capture/screenshotscrollingdiagnostics.h"
+#include "../../platform/linux/x11windowshape_p.h"
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QTabletEvent>
@@ -34,6 +35,11 @@
 #include <QVBoxLayout>
 #include <QWheelEvent>
 #include <QWindow>
+
+#ifdef Q_OS_LINUX
+#include "snow_shot/platform/linux/waylandcapabilities.h"
+#include <LayerShellQt/window.h>
+#endif
 
 #include <algorithm>
 #include <optional>
@@ -106,7 +112,20 @@ qint64 paintRegionArea(const QRegion& region) {
 ScreenshotOverlayWindow::ScreenshotOverlayWindow(ScreenshotOverlayEventSink& eventSink,
                                                  SnowCanvasWidget* canvas, QWidget* parent)
     : QWidget(parent), m_eventSink(eventSink), m_canvas(canvas) {
-    setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
+#ifdef Q_OS_LINUX
+    // xdg_toplevel windows cannot be positioned or span outputs on Wayland. On
+    // compositors without the layer-shell protocol (GNOME/Mutter), show each
+    // per-display overlay as a normal fullscreen window instead of a Tool
+    // window that the compositor would place arbitrarily.
+    m_fullScreenFallback = snow_shot::platform::linux::runningOnWayland() &&
+                           !snow_shot::platform::linux::waylandLayerShellAvailable();
+    if (m_fullScreenFallback) {
+        setWindowFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowStaysOnTopHint);
+    } else
+#endif
+    {
+        setWindowFlags(Qt::FramelessWindowHint | Qt::Tool | Qt::WindowStaysOnTopHint);
+    }
 #ifdef Q_OS_MACOS
     setWindowFlag(Qt::NoDropShadowWindowHint);
     snow_shot::mouse::initializeNativeButtonInput();
@@ -534,6 +553,8 @@ void ScreenshotOverlayWindow::reanchorScrollingThumbnail(const QRect& localSelec
     }
     m_scrollingThumbnailAnchor = localSelection;
     layoutScrollingThumbnail();
+    if (m_scrollingCaptureMode)
+        updateScrollingInputTransparency();
 }
 
 void ScreenshotOverlayWindow::clearScrollingThumbnail() {
@@ -622,6 +643,34 @@ void ScreenshotOverlayWindow::updateScrollingInputTransparency() {
         snow_shot::platform::windows::setWindowInputTransparent(this, m_scrollingCaptureMode));
 #elif defined(Q_OS_MACOS)
     snow_shot::platform::setScreenshotInputTransparent(this, m_scrollingCaptureMode);
+#elif defined(Q_OS_LINUX)
+    if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+        // Wayland has no window-level input-transparent flag. The overlay is a
+        // layer-shell surface with an explicit input region; punch a hole over
+        // the selection so wheel/touch events reach the window being scrolled
+        // while the rest of the overlay (and its controls) stays interactive.
+        QWindow* handle = windowHandle();
+        if (handle == nullptr)
+            return;
+        if (m_scrollingCaptureMode && !m_scrollingThumbnailAnchor.isEmpty()) {
+            QRegion region(rect());
+            region -= QRegion(m_scrollingThumbnailAnchor);
+            handle->setMask(region);
+        } else {
+            handle->setMask(QRegion());
+        }
+        return;
+    }
+    // X11: ShapeInput only affects event routing, so the overlay stays fully
+    // painted while wheel events over the selection reach the target window.
+    if (m_scrollingCaptureMode && !m_scrollingThumbnailAnchor.isEmpty()) {
+        QRegion region(rect());
+        region -= QRegion(m_scrollingThumbnailAnchor);
+        static_cast<void>(
+            snow_shot::platform::linux::setWindowInputRegion(this, region));
+    } else {
+        snow_shot::platform::linux::clearWindowInputRegion(this);
+    }
 #endif
 }
 
@@ -853,6 +902,13 @@ void ScreenshotOverlayWindow::setVisible(bool visible) {
     } else if (!showingPreparedFrame) {
         static_cast<void>(beginPresentation());
     }
+    if (visible && m_fullScreenFallback && !isVisible() && !m_showFullScreenInProgress) {
+        // showFullScreen() calls show(), which re-enters this override; the flag
+        // lets the nested call fall through to QWidget::setVisible(true).
+        const QScopedValueRollback<bool> guard(m_showFullScreenInProgress, true);
+        QWidget::showFullScreen();
+        return;
+    }
     QWidget::setVisible(visible);
 }
 
@@ -974,7 +1030,11 @@ bool ScreenshotOverlayWindow::event(QEvent* event) {
         }
     }
     if (event != nullptr &&
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
         (event->type() == QEvent::SafeAreaMarginsChange || event->type() == QEvent::Show)) {
+#else
+        event->type() == QEvent::Show) {
+#endif
         layoutRegionTypeControl();
     }
 #ifdef Q_OS_MACOS
@@ -1101,6 +1161,44 @@ void ScreenshotOverlayWindow::resizeEvent(QResizeEvent* event) {
     layoutScrollingThumbnail();
     layoutRegionTypeControl();
     updateScrollingResultPreviewReadout();
+}
+
+void ScreenshotOverlayWindow::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+#ifdef Q_OS_LINUX
+    configureLayerShell();
+#endif
+}
+
+void ScreenshotOverlayWindow::configureLayerShell() {
+#ifdef Q_OS_LINUX
+    if (m_layerShellConfigured || m_fullScreenFallback) {
+        return;
+    }
+    if (QGuiApplication::platformName() != QLatin1String("wayland")) {
+        return;
+    }
+    QWindow* handle = windowHandle();
+    if (handle == nullptr) {
+        return;
+    }
+    LayerShellQt::Window* layer = LayerShellQt::Window::get(handle);
+    if (layer == nullptr) {
+        return;
+    }
+    // Top layer so the capture surface covers panels and other windows, while
+    // palette/toolbar surfaces on the Overlay layer stay above it. An exclusive
+    // zone of -1 reserves no screen space of its own.
+    layer->setLayer(LayerShellQt::Window::LayerTop);
+    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                      LayerShellQt::Window::AnchorBottom | LayerShellQt::Window::AnchorLeft |
+                      LayerShellQt::Window::AnchorRight);
+    layer->setExclusiveZone(-1);
+    // The overlay owns the keyboard while it is visible (Esc, shortcuts).
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    layer->setScope(QStringLiteral("snow-shot-overlay"));
+    m_layerShellConfigured = true;
+#endif
 }
 
 void ScreenshotOverlayWindow::layoutScrollingThumbnail() {
@@ -1471,7 +1569,12 @@ void ScreenshotOverlayWindow::layoutRegionTypeControl() {
     }
     // Keep the capture canvas full-screen, but place controls below the notch.
     // QWindow reports logical margins, matching QWidget coordinates at every DPR.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
     const int safeTop = windowHandle() != nullptr ? windowHandle()->safeAreaMargins().top() : 0;
+#else
+    // Qt 6.8 has no safeAreaMargins(); no notch inset is reported.
+    const int safeTop = 0;
+#endif
     const QPoint position(
         std::max(0, (width() - m_regionTypeControl->width()) / 2),
         std::max(0, std::min(safeTop + 12, height() - m_regionTypeControl->height())));

@@ -141,8 +141,16 @@ if(SNOW_IMAGE_CODEC_PNG)
     set(CMAKE_REQUIRED_LIBRARIES "${_snow_image_required_libraries}")
     unset(_snow_image_required_libraries)
     if(NOT SNOW_IMAGE_HAS_ZLIB_NG_COMPAT)
-        message(FATAL_ERROR
-            "PNG support requires zlib-ng compatibility mode. Configure through the repository vcpkg overlay.")
+        if(SNOW_SHOT_LINUX_SYSTEM_ZLIB)
+            # Linux port: system zlib exposes the same deflate/adler32 API used by
+            # png_parallel.cpp. zlib-ng is a performance optimization, not a
+            # functional requirement. Allow it with an explicit opt-in.
+            message(STATUS "Linux port: using system zlib for PNG (zlib-ng unavailable)")
+            add_compile_definitions(SNOW_IMAGE_SYSTEM_ZLIB_COMPAT=1)
+        else()
+            message(FATAL_ERROR
+                "PNG support requires zlib-ng compatibility mode. Configure through the repository vcpkg overlay.")
+        endif()
     endif()
     add_library(SnowImage_png_jump OBJECT src/codecs/png_jump.c src/codecs/png_jump.h)
     target_link_libraries(SnowImage_png_jump PRIVATE PNG::PNG)

@@ -43,6 +43,7 @@ pub mod visual_region_detector {
     pub use snow_visual_region_detector_c::*;
 }
 
+#[cfg(not(target_os = "linux"))]
 pub mod recording {
     pub use snow_recording_c::*;
 }

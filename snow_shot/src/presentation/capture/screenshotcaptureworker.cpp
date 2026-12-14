@@ -6,11 +6,24 @@
 #include "captureframegeometry.h"
 
 #include "screenshotcaptureperfinstrumentation.h"
+#include "portalimagesplit_p.h"
 #include "snow_shot/presentation/screenshotcapturecoordinator.h"
 #include "snow_shot/presentation/capture/screenshotcapturepolicy.h"
 #include "snow_shot/storage/settingsadapters.h"
 
 #include "snow_capture.h"
+
+#ifdef Q_OS_LINUX
+#include "snow_shot/platform/linux/kwinscreenshotbackend.h"
+#include "snow_shot/platform/linux/portalscreenshot.h"
+#include "snow_shot/platform/linux/x11screenshot.h"
+#include "snow_shot/presentation/screenshotgeometry.h"
+
+#include <QCoreApplication>
+#include <QGuiApplication>
+#include <QScreen>
+#include <QThread>
+#endif
 
 #include <QDebug>
 #include <QImage>
@@ -48,12 +61,21 @@ ScreenshotCaptureWorker::~ScreenshotCaptureWorker() {
         snow_capture_desktop_session_destroy(m_session);
         m_session = nullptr;
     }
+#ifdef Q_OS_LINUX
+    delete m_kwinBackend;
+    m_kwinBackend = nullptr;
+#endif
 }
 
 void ScreenshotCaptureWorker::prepare(quint64 requestId,
                                       const QPointer<ScreenshotCaptureCoordinator>& coordinator) {
+#ifdef Q_OS_LINUX
+    // KWin ScreenShot2 is stateless: there is no persistent session to warm up.
+    postPrepared(requestId, coordinator, true);
+#else
     const bool ok = prepareSessionIfNeeded();
     postPrepared(requestId, coordinator, ok);
+#endif
 }
 
 bool ScreenshotCaptureWorker::applyLayoutRevision(quint64 revision, bool forCapture) {
@@ -73,7 +95,12 @@ bool ScreenshotCaptureWorker::applyLayoutRevision(quint64 revision, bool forCapt
 
 void ScreenshotCaptureWorker::refreshLayout(
     quint64 requestId, const QPointer<ScreenshotCaptureCoordinator>& coordinator) {
+#ifdef Q_OS_LINUX
+    // Screen geometry is re-read from QGuiApplication for every capture.
+    const bool ok = true;
+#else
     const bool ok = ensureSession() && applyLayoutRevision(requestId);
+#endif
     if (!coordinator.isNull()) {
         QMetaObject::invokeMethod(
             coordinator, snow_shot::runtime::trackRuntimeWork([coordinator, requestId, ok]() {
@@ -88,6 +115,11 @@ void ScreenshotCaptureWorker::refreshLayout(
 void ScreenshotCaptureWorker::capture(const ScreenshotCaptureRequest& request,
                                       const QPointer<ScreenshotCaptureCoordinator>& coordinator,
                                       SnowCaptureCancellationToken* cancellationToken) {
+#ifdef Q_OS_LINUX
+    Q_UNUSED(cancellationToken);
+    captureWithKWin(request, coordinator);
+    return;
+#endif
     SNOW_SHOT_CAPTURE_PERF_MILESTONE("capture.worker_entry");
     ScreenshotCaptureResult captureResult;
     captureResult.requestId = request.requestId;
@@ -294,6 +326,234 @@ void ScreenshotCaptureWorker::capture(const ScreenshotCaptureRequest& request,
     SNOW_SHOT_CAPTURE_PERF_MILESTONE("capture.result_posted");
     postCaptureResult(coordinator, std::move(captureResult));
 }
+
+#ifdef Q_OS_LINUX
+void ScreenshotCaptureWorker::captureWithKWin(
+    const ScreenshotCaptureRequest& request,
+    const QPointer<ScreenshotCaptureCoordinator>& coordinator) {
+    using snow_shot::platform::linux::KWinCaptureMode;
+    using snow_shot::platform::linux::KWinCaptureRequest;
+    using snow_shot::platform::linux::KWinCaptureResult;
+
+    SNOW_SHOT_CAPTURE_PERF_MILESTONE("capture.worker_entry");
+
+    ScreenshotCaptureResult captureResult;
+    captureResult.requestId = request.requestId;
+    captureResult.layoutRevision = request.layoutRevision;
+    captureResult.purpose = request.purpose;
+
+    // QScreen is a GUI-thread object. Read the layout on the main thread so the
+    // logical geometry matches what the workflow snapshotted there.
+    struct ScreenSnapshot {
+        QString name;
+        QRect logicalRect;
+        qreal devicePixelRatio = 1.0;
+        bool primary = false;
+    };
+    QVector<ScreenSnapshot> screens;
+    const auto fillScreens = [&screens] {
+        QScreen* primary = QGuiApplication::primaryScreen();
+        for (QScreen* screen : QGuiApplication::screens()) {
+            if (screen == nullptr)
+                continue;
+            screens.push_back(ScreenSnapshot{screen->name(), screen->geometry(),
+                                             screen->devicePixelRatio(), screen == primary});
+        }
+    };
+    if (QThread::currentThread() == QCoreApplication::instance()->thread()) {
+        fillScreens();
+    } else {
+        QMetaObject::invokeMethod(QCoreApplication::instance(), fillScreens,
+                                  Qt::BlockingQueuedConnection);
+    }
+    if (screens.isEmpty()) {
+        captureResult.failure = QStringLiteral("No screens available");
+        postCaptureResult(coordinator, std::move(captureResult));
+        return;
+    }
+
+    if (m_kwinBackend == nullptr)
+        m_kwinBackend = new snow_shot::platform::linux::KWinScreenshotBackend;
+
+    // Capture every output separately. KWin's workspace grab is a single image
+    // with one scale metadata value, which cannot represent mixed-DPI desktops;
+    // per-output grabs carry the correct pixel extent and scale for each screen.
+    struct ScreenCaptures {
+        QVector<ScreenSnapshot> screens;
+        QVector<QImage> images;
+        QVector<qreal> scales;
+        QVector<QString> errors;
+        ScreenshotCaptureResult result;
+        int remaining = 0;
+    };
+    auto captures = std::make_shared<ScreenCaptures>();
+    captures->screens = std::move(screens);
+    captures->result = std::move(captureResult);
+    captures->images.resize(captures->screens.size());
+    captures->scales.resize(captures->screens.size());
+    captures->errors.resize(captures->screens.size());
+    captures->remaining = captures->screens.size();
+
+    const QPointer<ScreenshotCaptureWorker> self(this);
+    const bool kwinAvailable = snow_shot::platform::linux::KWinScreenshotBackend::available();
+    const auto finishCaptures = [self, coordinator, captures,
+                                 request](ScreenshotCaptureBackend backend) {
+        if (self.isNull())
+            return;
+        QStringList failures;
+        for (const QString& error : std::as_const(captures->errors)) {
+            if (!error.isEmpty())
+                failures.append(error);
+        }
+        if (!failures.isEmpty()) {
+            captures->result.failure = failures.join(QStringLiteral("; "));
+            self->postCaptureResult(coordinator, std::move(captures->result));
+            return;
+        }
+
+        const auto makeDisplay = [&](const ScreenSnapshot& screen, qsizetype slot,
+                                     const QSize& pixelSize) {
+            CapturedDisplayModel display;
+            display.stableId = screen.name;
+            display.name = screen.name;
+            display.logicalRect = screen.logicalRect;
+            display.capturedLogicalRect = screen.logicalRect;
+            display.physicalRect = QRect(screen.logicalRect.topLeft(), pixelSize);
+            display.backingScale = captures->scales.at(slot);
+            display.logicalToPhysicalScale = captures->scales.at(slot);
+            // Wayland input arrives in Qt logical coordinates, so the canvas
+            // is the logical desktop and captured pixels are mapped with the
+            // backend scale (macOS points model).
+            display.canvasUsesPoints = true;
+            display.primary = screen.primary;
+            display.active = true;
+            display.backend = backend;
+            return display;
+        };
+
+        if (request.purpose == ScreenshotCapturePurpose::Initial) {
+            ScreenshotCaptureLayout prepared;
+            prepared.requestId = request.requestId;
+            prepared.generation = request.requestId;
+            for (qsizetype slot = 0; slot < captures->screens.size(); ++slot) {
+                prepared.displays.push_back(makeDisplay(captures->screens.at(slot), slot,
+                                                        captures->images.at(slot).size()));
+            }
+            if (!coordinator.isNull()) {
+                QMetaObject::invokeMethod(coordinator,
+                                          snow_shot::runtime::trackRuntimeWork(
+                                              [coordinator, prepared = std::move(prepared)]() {
+                                                  if (coordinator)
+                                                      emit coordinator->layoutReady(prepared);
+                                              }),
+                                          Qt::QueuedConnection);
+            }
+        }
+
+        for (qsizetype slot = 0; slot < captures->screens.size(); ++slot) {
+            captures->result.displays.push_back(
+                makeDisplay(captures->screens.at(slot), slot, captures->images.at(slot).size()));
+            captures->result.displays.back().image = captures->images.at(slot);
+        }
+        captures->result.succeeded = !captures->result.displays.isEmpty();
+        self->postCaptureResult(coordinator, std::move(captures->result));
+    };
+
+    if (!kwinAvailable) {
+        // No KWin ScreenShot2 (GNOME, wlroots portals, plain X11, ...): take one
+        // desktop image through the standard Screenshot portal, or the X11 root
+        // window on Xfce/i3-style sessions, then split it back into per-output
+        // images so the per-display overlay model stays intact.
+        QImage desktopImage;
+        QString captureError;
+        ScreenshotCaptureBackend desktopBackend = ScreenshotCaptureBackend::PortalScreenshot;
+        const auto portalCapabilities =
+            snow_shot::platform::linux::PortalScreenshot::capabilities();
+        if (portalCapabilities.available) {
+            const auto captured = snow_shot::platform::linux::PortalScreenshot::capture(false);
+            if (captured.ok()) {
+                desktopImage = captured.image;
+            } else {
+                captureError = captured.error;
+            }
+        }
+        if (desktopImage.isNull() &&
+            snow_shot::platform::linux::X11Screenshot::available()) {
+            const auto captured = snow_shot::platform::linux::X11Screenshot::captureRoot();
+            if (captured.ok()) {
+                desktopImage = captured.image;
+                desktopBackend = ScreenshotCaptureBackend::X11Screen;
+            } else if (captureError.isEmpty()) {
+                captureError = captured.error;
+            }
+        }
+        if (desktopImage.isNull()) {
+            captures->result.failure =
+                captureError.isEmpty()
+                    ? QStringLiteral("No supported screen capture backend is available")
+                    : captureError;
+            self->postCaptureResult(coordinator, std::move(captures->result));
+            return;
+        }
+        QRect desktopRect;
+        for (const ScreenSnapshot& screen : std::as_const(captures->screens))
+            desktopRect = desktopRect.united(screen.logicalRect);
+        if (desktopRect.isEmpty()) {
+            captures->result.failure = QStringLiteral("The captured desktop layout is empty");
+            self->postCaptureResult(coordinator, std::move(captures->result));
+            return;
+        }
+        // The compositor (portal) or X server returns the desktop image in
+        // physical pixels (logical size on scale-1 desktops); map the Qt logical
+        // layout onto it proportionally. On desktops that render every output at
+        // a uniform scale this is exact.
+        for (qsizetype index = 0; index < captures->screens.size(); ++index) {
+            const ScreenSnapshot& screen = captures->screens.at(index);
+            const QRect pixelRect = snow_shot::presentation::portalImageRect(
+                desktopRect, desktopImage.size(), screen.logicalRect);
+            if (pixelRect.isEmpty() || screen.logicalRect.width() <= 0) {
+                captures->errors[index] =
+                    QStringLiteral("%1: the captured image does not cover this display")
+                        .arg(screen.name);
+                continue;
+            }
+            captures->images[index] = desktopImage.copy(pixelRect);
+            captures->scales[index] =
+                snow_shot::presentation::portalImageScale(pixelRect, screen.logicalRect.width());
+        }
+        finishCaptures(desktopBackend);
+        return;
+    }
+
+    for (qsizetype index = 0; index < captures->screens.size(); ++index) {
+        KWinCaptureRequest kwinRequest;
+        kwinRequest.mode = KWinCaptureMode::Screen;
+        kwinRequest.target = captures->screens.at(index).name;
+        kwinRequest.includeCursor = request.captureCursor;
+        kwinRequest.nativeResolution = true;
+        m_kwinBackend->capture(kwinRequest, [self, captures, index,
+                                             finishCaptures](KWinCaptureResult kwinResult) mutable {
+            if (self.isNull())
+                return;
+            if (!kwinResult.ok()) {
+                captures->errors[index] = QStringLiteral("%1: %2").arg(
+                    captures->screens.at(index).name, kwinResult.error.isEmpty()
+                                                          ? QStringLiteral("capture failed")
+                                                          : kwinResult.error);
+            } else {
+                captures->images[index] = kwinResult.image;
+                // KWin reports the real output scale (for example 1.25) while Qt
+                // can report an integer buffer ratio (for example 2.0).
+                captures->scales[index] =
+                    kwinResult.devicePixelRatio > 0.0 ? kwinResult.devicePixelRatio : 1.0;
+            }
+            if (--captures->remaining > 0)
+                return;
+            finishCaptures(ScreenshotCaptureBackend::KWinScreenShot2);
+        });
+    }
+}
+#endif
 
 bool ScreenshotCaptureWorker::ensureSession(const QVector<std::uint32_t>& excludedWindowIds) {
     const QString apiMode = snow_shot::storage::ScreenshotSettings().apiMode();

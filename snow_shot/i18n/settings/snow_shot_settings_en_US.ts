@@ -2318,6 +2318,10 @@
             <translation>Child elements</translation>
         </message>
         <message>
+            <source>Choose a rounded square or a circular camera overlay</source>
+            <translation>Choose a rounded square or a circular camera overlay</translation>
+        </message>
+        <message>
             <source>Choose actions that use their usual screenshot workflow</source>
             <translation>Choose actions that use their usual screenshot workflow</translation>
         </message>
@@ -2506,6 +2510,10 @@
             <translation>Choose where recording output files are written</translation>
         </message>
         <message>
+            <source>Choose whether the recording captures a dragged area or a window picked from the desktop</source>
+            <translation>Choose whether the recording captures a dragged area or a window picked from the desktop</translation>
+        </message>
+        <message>
             <source>Choose whether to keep editable screenshot sessions, only final images, or no new history</source>
             <translation>Choose whether to keep editable screenshot sessions, only final images, or no new history</translation>
         </message>
@@ -2524,6 +2532,10 @@
         <message>
             <source>Choose which tasks run after a successful image export</source>
             <translation>Choose which tasks run after a successful image export</translation>
+        </message>
+        <message>
+            <source>Circle</source>
+            <translation>Circle</translation>
         </message>
         <message>
             <source>Clear</source>
@@ -3046,8 +3058,16 @@
             <translation>Drag tools to reorder, group, or hide them on the floating toolbar</translation>
         </message>
         <message>
+            <source>Draw a colored circle around the current pointer position</source>
+            <translation>Draw a colored circle around the current pointer position</translation>
+        </message>
+        <message>
             <source>Draw a dashed crosshair at the pointer while guides are enabled</source>
             <translation>Draw a dashed crosshair at the pointer while guides are enabled</translation>
+        </message>
+        <message>
+            <source>Draw a fading trail behind the moving pointer</source>
+            <translation>Draw a fading trail behind the moving pointer</translation>
         </message>
         <message>
             <source>Draw a solid crosshair at the active monitor center while guides are enabled</source>
@@ -3056,6 +3076,10 @@
         <message>
             <source>Draw a solid crosshair at the screenshot selection center</source>
             <translation>Draw a solid crosshair at the screenshot selection center</translation>
+        </message>
+        <message>
+            <source>Draw an expanding ring around each mouse click</source>
+            <translation>Draw an expanding ring around each mouse click</translation>
         </message>
         <message>
             <source>Draw four guide segments around the sampled center pixel</source>
@@ -3442,6 +3466,10 @@
             <translation>Highlight color presets</translation>
         </message>
         <message>
+            <source>Highlight the cursor</source>
+            <translation>Highlight the cursor</translation>
+        </message>
+        <message>
             <source>Icon</source>
             <translation>Icon</translation>
         </message>
@@ -3742,12 +3770,24 @@
             <translation>Low</translation>
         </message>
         <message>
+            <source>M4A audio</source>
+            <translation>M4A audio</translation>
+        </message>
+        <message>
             <source>MCP</source>
             <translation>MCP</translation>
         </message>
         <message>
             <source>MCP connection and client setup</source>
             <translation>MCP connection and client setup</translation>
+        </message>
+        <message>
+            <source>MP4 records video with audio; M4A records audio only</source>
+            <translation>MP4 records video with audio; M4A records audio only</translation>
+        </message>
+        <message>
+            <source>MP4 video</source>
+            <translation>MP4 video</translation>
         </message>
         <message>
             <source>MSAA</source>
@@ -3848,6 +3888,14 @@
         <message>
             <source>Minimum confidence required to switch to the secondary target language</source>
             <translation>Minimum confidence required to switch to the secondary target language</translation>
+        </message>
+        <message>
+            <source>Mix the default audio output into the recording as an AAC track</source>
+            <translation>Mix the default audio output into the recording as an AAC track</translation>
+        </message>
+        <message>
+            <source>Mix the default microphone into the recording as an AAC track</source>
+            <translation>Mix the default microphone into the recording as an AAC track</translation>
         </message>
         <message>
             <source>Model hot start</source>
@@ -4096,6 +4144,14 @@
         <message>
             <source>Overlay</source>
             <translation>Overlay</translation>
+        </message>
+        <message>
+            <source>Overlay recently pressed keyboard shortcuts on the recording</source>
+            <translation>Overlay recently pressed keyboard shortcuts on the recording</translation>
+        </message>
+        <message>
+            <source>Overlay the default camera in the bottom-left corner of the recording</source>
+            <translation>Overlay the default camera in the bottom-left corner of the recording</translation>
         </message>
         <message>
             <source>PDF</source>
@@ -4410,6 +4466,14 @@
             <translation>Recognized text and language tools</translation>
         </message>
         <message>
+            <source>Record microphone</source>
+            <translation>Record microphone</translation>
+        </message>
+        <message>
+            <source>Record mouse clicks</source>
+            <translation>Record mouse clicks</translation>
+        </message>
+        <message>
             <source>Record screen</source>
             <translation>Record screen</translation>
         </message>
@@ -4418,8 +4482,16 @@
             <translation>Record separate audio tracks</translation>
         </message>
         <message>
+            <source>Record system audio</source>
+            <translation>Record system audio</translation>
+        </message>
+        <message>
             <source>Record video</source>
             <translation>Record video</translation>
+        </message>
+        <message>
+            <source>Record webcam</source>
+            <translation>Record webcam</translation>
         </message>
         <message>
             <source>Record/copy video</source>
@@ -4438,12 +4510,20 @@
             <translation>Recording folder</translation>
         </message>
         <message>
+            <source>Recording format</source>
+            <translation>Recording format</translation>
+        </message>
+        <message>
             <source>Recording output location and filename settings</source>
             <translation>Recording output location and filename settings</translation>
         </message>
         <message>
             <source>Recording shortcuts</source>
             <translation>Recording shortcuts</translation>
+        </message>
+        <message>
+            <source>Recording target</source>
+            <translation>Recording target</translation>
         </message>
         <message>
             <source>Recording temporary files</source>
@@ -4588,6 +4668,10 @@
         <message>
             <source>Rotate counterclockwise</source>
             <translation>Rotate counterclockwise</translation>
+        </message>
+        <message>
+            <source>Rounded square</source>
+            <translation>Rounded square</translation>
         </message>
         <message>
             <source>Run after %1 seconds</source>
@@ -4930,6 +5014,10 @@
             <translation>Selection animation</translation>
         </message>
         <message>
+            <source>Selection area</source>
+            <translation>Selection area</translation>
+        </message>
+        <message>
             <source>Selection aspect ratio snap</source>
             <translation>Selection aspect ratio snap</translation>
         </message>
@@ -5048,6 +5136,10 @@
         <message>
             <source>Set the target bitrate for each MP4 or M4A audio track</source>
             <translation>Set the target bitrate for each MP4 or M4A audio track</translation>
+        </message>
+        <message>
+            <source>Set the webcam overlay size in pixels</source>
+            <translation>Set the webcam overlay size in pixels</translation>
         </message>
         <message>
             <source>Set the zoom percentage levels used by the mouse wheel</source>
@@ -5174,8 +5266,16 @@
             <translation>Show main window</translation>
         </message>
         <message>
+            <source>Show mouse trail</source>
+            <translation>Show mouse trail</translation>
+        </message>
+        <message>
             <source>Show original image preview</source>
             <translation>Show original image preview</translation>
+        </message>
+        <message>
+            <source>Show pressed keys</source>
+            <translation>Show pressed keys</translation>
         </message>
         <message>
             <source>Show recording status prompts</source>
@@ -5876,6 +5976,14 @@
         <message>
             <source>WebP</source>
             <translation>WebP</translation>
+        </message>
+        <message>
+            <source>Webcam shape</source>
+            <translation>Webcam shape</translation>
+        </message>
+        <message>
+            <source>Webcam size</source>
+            <translation>Webcam size</translation>
         </message>
         <message>
             <source>Wheel Menu</source>

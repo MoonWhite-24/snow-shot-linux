@@ -396,4 +396,176 @@ Keep this folder to recover the recording</source>
             <translation>顯示螢幕錄製工具列</translation>
         </message>
     </context>
+    <context>
+        <name>snow_shot::presentation::recording::LinuxScreenRecorder</name>
+        <message>
+            <source>Audio recording needs an enabled microphone or system audio source</source>
+            <translation>錄音需要啟用麥克風或系統音訊來源</translation>
+        </message>
+        <message>
+            <source>No frames were captured</source>
+            <translation>未擷取到任何畫面</translation>
+        </message>
+        <message>
+            <source>No screen is available for recording</source>
+            <translation>沒有可用於錄製的螢幕</translation>
+        </message>
+        <message>
+            <source>Recording failed: %1</source>
+            <translation>錄製失敗：%1</translation>
+        </message>
+        <message>
+            <source>Screen capture failed</source>
+            <translation>螢幕擷取失敗</translation>
+        </message>
+        <message>
+            <source>Screen capture failed: %1</source>
+            <translation>螢幕擷取失敗：%1</translation>
+        </message>
+        <message>
+            <source>Screen capture is unavailable. Make sure xdg-desktop-portal is installed and running.</source>
+            <translation>螢幕擷取無法使用。請確認已安裝並執行 xdg-desktop-portal。</translation>
+        </message>
+    </context>
+    <context>
+        <name>snow_shot::presentation::recording::RecordingTrimDialog</name>
+        <message>
+            <source> s</source>
+            <translation> 秒</translation>
+        </message>
+        <message>
+            <source>Balanced</source>
+            <translation>均衡</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>瀏覽…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Cancel export</source>
+            <translation>取消匯出</translation>
+        </message>
+        <message>
+            <source>Canceling…</source>
+            <translation>正在取消…</translation>
+        </message>
+        <message>
+            <source>Choose a recording to trim</source>
+            <translation>選擇要裁剪的錄製檔案</translation>
+        </message>
+        <message>
+            <source>Choose an output file</source>
+            <translation>請選擇輸出檔案</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>關閉</translation>
+        </message>
+        <message>
+            <source>Copy path</source>
+            <translation>複製路徑</translation>
+        </message>
+        <message>
+            <source>End</source>
+            <translation>結束</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>匯出</translation>
+        </message>
+        <message>
+            <source>Export complete: %1</source>
+            <translation>匯出完成：%1</translation>
+        </message>
+        <message>
+            <source>Export failed: %1</source>
+            <translation>匯出失敗：%1</translation>
+        </message>
+        <message>
+            <source>Export preset</source>
+            <translation>匯出預設</translation>
+        </message>
+        <message>
+            <source>Export trimmed recording</source>
+            <translation>匯出裁剪後的錄製</translation>
+        </message>
+        <message>
+            <source>Exporting…</source>
+            <translation>正在匯出…</translation>
+        </message>
+        <message>
+            <source>Fast (larger file)</source>
+            <translation>快速（檔案較大）</translation>
+        </message>
+        <message>
+            <source>Format</source>
+            <translation>格式</translation>
+        </message>
+        <message>
+            <source>M4A audio (*.m4a)</source>
+            <translation>M4A 音訊 (*.m4a)</translation>
+        </message>
+        <message>
+            <source>M4A audio only</source>
+            <translation>僅 M4A 音訊</translation>
+        </message>
+        <message>
+            <source>MP4 video</source>
+            <translation>MP4 影片</translation>
+        </message>
+        <message>
+            <source>MP4 video (*.mp4)</source>
+            <translation>MP4 影片 (*.mp4)</translation>
+        </message>
+        <message>
+            <source>Open folder</source>
+            <translation>開啟資料夾</translation>
+        </message>
+        <message>
+            <source>Output file</source>
+            <translation>輸出檔案</translation>
+        </message>
+        <message>
+            <source>Range</source>
+            <translation>範圍</translation>
+        </message>
+        <message>
+            <source>Recordings (*.mp4 *.m4a *.mov)</source>
+            <translation>錄影檔案 (*.mp4 *.m4a *.mov)</translation>
+        </message>
+        <message>
+            <source>Replace the existing file?
+%1</source>
+            <translation>要取代現有檔案嗎？
+%1</translation>
+        </message>
+        <message>
+            <source>Small file (slow)</source>
+            <translation>小檔案（較慢）</translation>
+        </message>
+        <message>
+            <source>Source recording</source>
+            <translation>來源錄製檔案</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>開始</translation>
+        </message>
+        <message>
+            <source>The selected range is invalid</source>
+            <translation>所選範圍無效</translation>
+        </message>
+        <message>
+            <source>Trim recording</source>
+            <translation>裁剪錄製</translation>
+        </message>
+        <message>
+            <source>Unable to read this recording</source>
+            <translation>無法讀取此錄製檔案</translation>
+        </message>
+    </context>
 </TS>

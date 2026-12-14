@@ -1,5 +1,9 @@
 #include "snow_shot/diagnostics/ffmpegdiagnostics.h"
+#if !defined(SNOW_SHOT_FFMPEG_DIAGNOSTICS_EXTERNAL_SINK)
 #include "snow_shot/diagnostics/diagnostics.h"
+#endif
+
+#include <QString>
 
 extern "C" {
 #include <libavutil/log.h>
@@ -13,6 +17,9 @@ extern "C" {
 namespace snow_shot::diagnostics {
 namespace {
 std::atomic_bool forwarding{false};
+#if defined(SNOW_SHOT_FFMPEG_DIAGNOSTICS_EXTERNAL_SINK)
+std::atomic<FfmpegLogSink> logSink{nullptr};
+#endif
 void ffmpegLog(void* context, int level, const char* format, va_list arguments) noexcept {
     // Keep FFmpeg's console behavior, using a separate va_list for each consumer.
     va_list consoleArguments;
@@ -33,15 +40,28 @@ void ffmpegLog(void* context, int level, const char* format, va_list arguments) 
         av_log_format_line2(context, level, format, fileArguments, line.data(),
                             static_cast<int>(line.size()), &prefix);
         va_end(fileArguments);
+#if defined(SNOW_SHOT_FFMPEG_DIAGNOSTICS_EXTERNAL_SINK)
+        if (FfmpegLogSink sink = logSink.load(std::memory_order_acquire))
+            sink(QString::fromUtf8(line.data()).trimmed().toUtf8().constData());
+#else
         DiagnosticsService::instance().record(QtCriticalMsg, QStringLiteral("snow_shot.ffmpeg"),
                                               QStringLiteral("ffmpeg.error"),
                                               QString::fromUtf8(line.data()).trimmed());
+#endif
     } catch (...) {
         // A logging failure must never unwind through a native media callback.
     }
     recording = false;
 }
 } // namespace
+
+void setFfmpegLogSink(FfmpegLogSink sink) {
+#if defined(SNOW_SHOT_FFMPEG_DIAGNOSTICS_EXTERNAL_SINK)
+    logSink.store(sink, std::memory_order_release);
+#else
+    (void)sink;
+#endif
+}
 
 void installFfmpegDiagnostics() {
     static std::once_flag installed;

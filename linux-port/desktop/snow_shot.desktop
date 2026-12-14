@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Snow Shot
+GenericName=Screenshot Tool
+Comment=Capture, annotate and pin screenshots
+Exec=@EXEC@
+Icon=snow_shot
+Terminal=false
+Categories=Utility;Graphics;
+StartupWMClass=snow_shot
+# KWin restricts ScreenShot2 D-Bus API to applications that declare the interface
+# in their desktop file (checked via PID -> executable -> desktop file).
+X-KDE-DBUS-Restricted-Interfaces=org.kde.KWin.ScreenShot2

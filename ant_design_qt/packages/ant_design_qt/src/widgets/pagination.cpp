@@ -1,3 +1,4 @@
+#include "qtaccessibilitycompat.h"
 #include "pagination.h"
 #include "detail/focus_reason.h"
 
@@ -907,7 +908,7 @@ void AdPagination::rebuild() {
         type == ItemType::Page
             ? QStringLiteral("paginationPage%1").arg(targetPage)
             : QStringLiteral("paginationNavigation%1").arg(static_cast<int>(type)));
-    button->setAccessibleIdentifier(button->objectName());
+    snow_linux_compat::setAccessibleIdentifier(button, button->objectName());
     if (type == ItemType::JumpPrevious || type == ItemType::JumpNext) {
       const int distance = std::abs(targetPage - d_->currentPage);
       button->setAccessibleName(type == ItemType::JumpPrevious
@@ -1019,7 +1020,7 @@ void AdPagination::rebuild() {
   for (int index = usedButtonCount; index < d_->buttons.size(); ++index) {
     PaginationButton* button = d_->buttons.at(index);
     button->setObjectName(QString());
-    button->setAccessibleIdentifier(QString());
+    snow_linux_compat::setAccessibleIdentifier(button, QString());
     button->setAccessibleName(QString());
     button->setAccessibleDescription(QString());
     button->setToolTip(QString());

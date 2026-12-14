@@ -58,10 +58,6 @@
             <translation>%1 x %2 像素  ·  %3 个显示器</translation>
         </message>
         <message>
-            <source>Cancel</source>
-            <translation>取消</translation>
-        </message>
-        <message>
             <source>Copy</source>
             <translation>复制</translation>
         </message>
@@ -84,10 +80,6 @@
         <message>
             <source>Delete history entry</source>
             <translation>删除此条记录</translation>
-        </message>
-        <message>
-            <source>Delete this screenshot history entry?</source>
-            <translation>删除此截图历史记录？</translation>
         </message>
         <message>
             <source>Edit</source>
@@ -152,10 +144,6 @@
         <message>
             <source>Stitch images</source>
             <translation>图像拼接</translation>
-        </message>
-        <message>
-            <source>This action cannot be undone</source>
-            <translation>此操作无法撤销</translation>
         </message>
         <message>
             <source>This screenshot cannot be pinned</source>
@@ -2521,6 +2509,25 @@ Files:
         <message>
             <source>Windows · not closed / total</source>
             <translation>窗口 · 未关闭 / 总数</translation>
+        </message>
+    </context>
+    <context>
+        <name>history_page</name>
+        <message>
+            <source>Cancel</source>
+            <translation>取消</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>删除</translation>
+        </message>
+        <message>
+            <source>Delete this screenshot history entry?</source>
+            <translation>删除此截图历史记录？</translation>
+        </message>
+        <message>
+            <source>This action cannot be undone</source>
+            <translation>此操作无法撤销</translation>
         </message>
     </context>
     <context>

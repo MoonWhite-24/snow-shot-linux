@@ -1,3 +1,4 @@
+#include "qtaccessibilitycompat.h"
 #include "date_picker.h"
 
 #include "antd_icons.h"
@@ -79,7 +80,7 @@ void applyAccessibleIdentifier(QWidget* widget, const QString& value) {
   if (!widget) {
     return;
   }
-  widget->setAccessibleIdentifier(value);
+  snow_linux_compat::setAccessibleIdentifier(widget, value);
 }
 
 detail::OverlayPopupPlacement toOverlayPopupPlacement(AdDatePicker::Placement placement) {

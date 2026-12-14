@@ -147,6 +147,10 @@ static_assert([] {
     if (action == Action::ScreenshotPinWindowToScreen)
         return false;
 #endif
+    // Linux has a basic KWin ScreenShot2 + FFmpeg recorder for ScreenRecord and
+    // ScreenRecordCopy, so those actions stay available there.
+    if (action == Action::ScreenshotOcr || action == Action::ScreenshotOcrCopy)
+        return app::edition::documentRecognition;
     if (action == Action::ScreenshotTranslation)
         return app::edition::textTranslation;
     if (action == Action::TranslateSelectedText)

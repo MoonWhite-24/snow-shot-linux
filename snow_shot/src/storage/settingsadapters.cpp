@@ -3162,7 +3162,7 @@ Qt::TransformationMode PinToScreenSettings::imageUpscalingMode() const {
 }
 
 bool PinToScreenSettings::showBorderByDefault() const {
-    return cache().value(QStringLiteral("pin_to_screen/show_border_by_default")).toBool(true);
+    return cache().value(QStringLiteral("pin_to_screen/show_border_by_default")).toBool(false);
 }
 
 bool PinToScreenSettings::setShowBorderByDefault(bool enabled) const {

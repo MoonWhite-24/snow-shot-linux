@@ -1,3 +1,4 @@
+#include "../../qtcompat.h"
 #include "snow_shot/presentation/screenshotrecognitionfileexport.h"
 #include "snow_shot/storage/exportfilename.h"
 #include "snow_shot/presentation/screenshotdocumentexport.h"
@@ -111,7 +112,7 @@ QByteArray tableWorkbook(const ScreenshotTableDocument& document, const QVector<
         // ZIP64 local headers even for tiny parts, which older Excel versions reject.
         entry.uncompressed_size = bytes.size();
         entry.zip64 = MZ_ZIP64_DISABLE;
-        return mz_zip_writer_add_buffer(writer, bytes.constData(),
+        return mz_zip_writer_add_buffer(writer, const_cast<char*>(bytes.constData()),
                                         static_cast<int32_t>(bytes.size()), &entry) == MZ_OK;
     };
     constexpr auto spreadsheetNamespace =
@@ -124,7 +125,7 @@ QByteArray tableWorkbook(const ScreenshotTableDocument& document, const QVector<
         xml.writeAttribute(u"Id", id);
         xml.writeAttribute(u"Type", QStringLiteral("http://schemas.openxmlformats.org/"
                                                    "officeDocument/2006/relationships/") +
-                                        type);
+                                        snow_qt_compat::viewToString(type));
         xml.writeAttribute(u"Target", target);
     };
     if (!addXml(

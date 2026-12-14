@@ -62,6 +62,23 @@
 #include "snow_shot/presentation/screenshotocrproxyconfiguration.h"
 #include "snow_shot/presentation/screenshotpinnedwindow.h"
 #include "snow_shot/presentation/screenrecordingfolder.h"
+#ifdef Q_OS_LINUX
+#include "snow_shot/presentation/recording/linuxscreenrecording.h"
+#ifdef Q_OS_LINUX
+#include "../presentation/recording/recordingtrimdialog.h"
+#endif
+#include <QClipboard>
+#include <QDateTime>
+#include <QDBusConnection>
+#include <QDBusInterface>
+#include <QDBusMessage>
+#include <QDBusPendingCallWatcher>
+#include <QDBusPendingReply>
+#include <QEventLoop>
+#include <QVariantMap>
+#include <QMimeData>
+#include <QUrl>
+#endif
 #include "snow_shot/presentation/systemtraycontroller.h"
 #include "snow_shot/presentation/floatingtoolbarcontroller.h"
 #include "snow_shot/presentation/globalactiontraits.h"
@@ -221,6 +238,18 @@ class ApplicationController::Impl {
             [this]() { dispatchQuickAction(presentation::GlobalShortcutAction::Screenshot); });
         QObject::connect(&systemTray, &presentation::SystemTrayController::showMainWindowRequested,
                          &q, [this]() { showMainWindow(); });
+#ifdef Q_OS_LINUX
+        QObject::connect(&systemTray, &presentation::SystemTrayController::trimRecordingRequested,
+                         &q, [this]() {
+                             auto* dialog = new presentation::recording::RecordingTrimDialog;
+                             dialog->setAttribute(Qt::WA_DeleteOnClose);
+                             if (!linuxLastRecordingPath.isEmpty())
+                                 dialog->setSourceFile(linuxLastRecordingPath);
+                             dialog->show();
+                             dialog->raise();
+                             dialog->activateWindow();
+                         });
+#endif
         QObject::connect(
             &systemTray, &presentation::SystemTrayController::restartRequested, &q, [this]() {
                 const auto result = restartCoordinator.restart(
@@ -346,32 +375,31 @@ class ApplicationController::Impl {
 #endif
                 systemTray.showCaptureMessage(message, true);
             });
-        QObject::connect(&globalMouseManager, &presentation::GlobalMouseManager::dragEvent, &q,
-                         [this](const presentation::GlobalMouseDragEvent& event) {
-                             using Kind = presentation::GlobalMouseDragEvent::Kind;
-                             if (event.kind == Kind::Begin) {
-                                 const QPointer<ApplicationController> lifetime(&q);
-                                 static_cast<void>(actionGate.beginGesture(
-                                     [this, lifetime, id = event.id] {
-                                         if (lifetime)
-                                             globalMouseManager.cancelGesture(id);
-                                     },
-                                     [this, event] { dispatchGlobalMouseEvent(event); },
-                                     [this, event] {
-                                         using Admission =
-                                             presentation::AppPermissionService::Admission;
-                                         return allowPermissions(
-                                             presentation::requiredPermissions(
-                                                 event.action, permissions.microphoneEnabled()),
-                                             event.fromSettingsButton
-                                                 ? Admission::CheckedAtGesturePress
-                                                 : Admission::Fresh);
-                                     }));
-                                 return;
-                             }
-                             static_cast<void>(actionGate.dispatch(
-                                 [this, event]() { dispatchGlobalMouseEvent(event); }));
-                         });
+        QObject::connect(
+            &globalMouseManager, &presentation::GlobalMouseManager::dragEvent, &q,
+            [this](const presentation::GlobalMouseDragEvent& event) {
+                using Kind = presentation::GlobalMouseDragEvent::Kind;
+                if (event.kind == Kind::Begin) {
+                    const QPointer<ApplicationController> lifetime(&q);
+                    static_cast<void>(actionGate.beginGesture(
+                        [this, lifetime, id = event.id] {
+                            if (lifetime)
+                                globalMouseManager.cancelGesture(id);
+                        },
+                        [this, event] { dispatchGlobalMouseEvent(event); },
+                        [this, event] {
+                            using Admission = presentation::AppPermissionService::Admission;
+                            return allowPermissions(
+                                presentation::requiredPermissions(event.action,
+                                                                  permissions.microphoneEnabled()),
+                                event.fromSettingsButton ? Admission::CheckedAtGesturePress
+                                                         : Admission::Fresh);
+                        }));
+                    return;
+                }
+                static_cast<void>(
+                    actionGate.dispatch([this, event]() { dispatchGlobalMouseEvent(event); }));
+            });
         auto& applicationStorage = storage::ApplicationStorage::instance();
         auto* stacking = groupManager.stackingCoordinator();
         QObject::connect(&applicationStorage, &storage::ApplicationStorage::checkpointRequested,
@@ -724,7 +752,7 @@ class ApplicationController::Impl {
         reopenHandler = std::make_unique<platform::macos::ApplicationReopenHandler>(
             [this]() { showMainWindow(); });
 #endif
-#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
         auto memoryOptions = runtime::nativeMemoryOptimizationOptions();
         memoryOptions.enabled = [] {
             return storage::ApplicationStorage::instance()
@@ -1552,6 +1580,14 @@ class ApplicationController::Impl {
             screenshotController->setPrepareCaptureAcquisition([this] {
                 return floatingToolbar.beginCaptureActivity(QStringLiteral("selection"));
             });
+#ifdef Q_OS_LINUX
+            // The screenshot selection overlay doubles as the recording region
+            // picker; its confirmed region starts the KWin/FFmpeg recorder.
+            screenshotController->setLinuxRecordingStarter(
+                [this](const QRect& region, bool copyOnStop) {
+                    startLinuxScreenRecording(region, copyOnStop);
+                });
+#endif
             screenshotController->setImageEditingPresenter(
                 [this](QImage image, std::function<void(bool)> completion) {
                     bool presented = false;
@@ -1988,14 +2024,13 @@ class ApplicationController::Impl {
                              QuickActionRouting routing = QuickActionRouting::Default,
                              CaptureOrigin origin = CaptureOrigin::Other) {
         runtime::RuntimeActivityTracker::shared().markActivity();
-        static_cast<void>(actionGate.dispatch(
-            [this, action, routing, origin] {
-                dispatchAvailableQuickAction(action, routing, origin);
-            },
-            [this, action] {
-                return allowPermissions(
-                    presentation::requiredPermissions(action, permissions.microphoneEnabled()));
-            }));
+        static_cast<void>(
+            actionGate.dispatch([this, action, routing,
+                                 origin] { dispatchAvailableQuickAction(action, routing, origin); },
+                                [this, action] {
+                                    return allowPermissions(presentation::requiredPermissions(
+                                        action, permissions.microphoneEnabled()));
+                                }));
     }
 
     void dispatchAvailableQuickAction(presentation::GlobalShortcutAction action,
@@ -2076,14 +2111,22 @@ class ApplicationController::Impl {
             ensureDirectCaptureController().captureFocusedWindow();
             break;
         case presentation::GlobalShortcutAction::ScreenRecord:
+#ifdef Q_OS_LINUX
+            toggleLinuxScreenRecording(false);
+#else
             if (ScreenshotController* controller = ensureScreenshotController()) {
                 controller->captureAndStartScreenRecording();
             }
+#endif
             break;
         case presentation::GlobalShortcutAction::ScreenRecordCopy:
+#ifdef Q_OS_LINUX
+            toggleLinuxScreenRecording(true);
+#else
             if (ScreenshotController* controller = ensureScreenshotController()) {
                 controller->startOrStopScreenRecordingAndCopy();
             }
+#endif
             break;
         case presentation::GlobalShortcutAction::OpenScreenRecordingFolder:
             static_cast<void>(presentation::recording::openScreenRecordingFolder());
@@ -2404,6 +2447,268 @@ class ApplicationController::Impl {
         }
     }
 
+#ifdef Q_OS_LINUX
+    presentation::recording::LinuxScreenRecorder* ensureLinuxScreenRecorder() {
+        if (linuxScreenRecorder)
+            return linuxScreenRecorder.get();
+        linuxScreenRecorder = std::make_unique<presentation::recording::LinuxScreenRecorder>();
+        auto* recorder = linuxScreenRecorder.get();
+        QObject::connect(
+            recorder, &presentation::recording::LinuxScreenRecorder::started, &q,
+            [this](const QString&, QScreen* screen) {
+                if (!linuxRecordingIndicator) {
+                    linuxRecordingIndicator = new presentation::recording::LinuxRecordingIndicator;
+                    QObject::connect(
+                        linuxRecordingIndicator,
+                        &presentation::recording::LinuxRecordingIndicator::stopRequested, &q,
+                        [this] {
+                            if (linuxScreenRecorder)
+                                linuxScreenRecorder->stop();
+                        });
+                    QObject::connect(
+                        linuxRecordingIndicator,
+                        &presentation::recording::LinuxRecordingIndicator::pauseToggled, &q,
+                        [this] {
+                            if (!linuxScreenRecorder)
+                                return;
+                            if (linuxScreenRecorder->paused())
+                                linuxScreenRecorder->resume();
+                            else
+                                linuxScreenRecorder->pause();
+                        });
+                }
+                linuxRecordingIndicator->setPaused(false);
+                linuxRecordingIndicator->setElapsed(0);
+                linuxRecordingIndicator->placeOnScreen(screen);
+            });
+        QObject::connect(recorder, &presentation::recording::LinuxScreenRecorder::pausedChanged, &q,
+                         [this](bool paused) {
+                             if (linuxRecordingIndicator)
+                                 linuxRecordingIndicator->setPaused(paused);
+                         });
+        QObject::connect(recorder, &presentation::recording::LinuxScreenRecorder::elapsedChanged,
+                         &q, [this](qint64 milliseconds) {
+                             if (linuxRecordingIndicator)
+                                 linuxRecordingIndicator->setElapsed(milliseconds);
+                         });
+        QObject::connect(recorder, &presentation::recording::LinuxScreenRecorder::stopped, &q,
+                         [this](const QString& path) {
+                             dismissLinuxRecordingIndicator();
+                             linuxLastRecordingPath = path;
+                             const bool copy = linuxRecordingCopyPath;
+                             linuxRecordingCopyPath = false;
+                             if (copy)
+                                 copyLinuxRecordingPath(path);
+                             systemTray.showRecordingExportMessage(path);
+                         });
+        QObject::connect(recorder, &presentation::recording::LinuxScreenRecorder::failed, &q,
+                         [this](const QString& message) {
+                             dismissLinuxRecordingIndicator();
+                             linuxRecordingCopyPath = false;
+                             systemTray.showCaptureMessage(message, true);
+                         });
+        return recorder;
+    }
+
+    void startLinuxScreenRecording(const QRect& region, bool copyPath,
+                                   const QString& windowHandle = {}, const QRect& windowRect = {},
+                                   bool portalWindowSource = false) {
+        auto* recorder = ensureLinuxScreenRecorder();
+        const storage::RecordingSettings settings;
+        const QString linuxFormat = storage::ApplicationStorage::instance()
+                                        .configuration()
+                                        .value(QStringLiteral("screen_recording/linux_format"))
+                                        .toString();
+        const bool audioOnly = linuxFormat == QStringLiteral("m4a");
+        const bool audioEnabled = settings.systemAudioEnabled() || settings.microphoneEnabled();
+        if (audioOnly && !audioEnabled) {
+            systemTray.showCaptureMessage(
+                QCoreApplication::translate(
+                    "ScreenRecordingController",
+                    "Enable the microphone or system audio before starting an M4A recording."),
+                true);
+            return;
+        }
+        const QDateTime timestamp = QDateTime::currentDateTime();
+        const QStringList directories = presentation::recording::screenRecordingDirectories(
+            settings.videoSaveDirectory(), timestamp, {});
+        const QString baseName =
+            storage::expandScreenshotExportVariables(settings.videoFilenameFormat(), timestamp, {});
+        const QString path = presentation::recording::screenRecordingOutputPath(
+            directories, baseName, audioOnly ? QStringLiteral("m4a") : QStringLiteral("mp4"));
+        if (path.isEmpty()) {
+            systemTray.showCaptureMessage(tr("Unable to create the recording directory"), true);
+            return;
+        }
+        presentation::recording::LinuxScreenRecorder::Options options;
+        options.outputPath = path;
+        options.region = region;
+        options.windowHandle = windowHandle;
+        options.windowRect = windowRect;
+        options.portalWindowSource = portalWindowSource;
+        options.audioOnly = audioOnly;
+        options.fps = qBound(5, settings.frameRate(), 60);
+        options.includeCursor = settings.showCursor();
+        const QString clarity = settings.screenRecordingClarity();
+        options.maxHeight = clarity == QStringLiteral("4k")      ? 2160
+                            : clarity == QStringLiteral("2k")    ? 1440
+                            : clarity == QStringLiteral("1080p") ? 1080
+                            : clarity == QStringLiteral("720p")  ? 720
+                            : clarity == QStringLiteral("480p")  ? 480
+                                                                 : 0;
+        // Higher requested quality lowers x264's CRF (clamped to a sane range).
+        options.crf = qBound(15, 35 - qBound(0, settings.videoQuality(), 100) / 5, 35);
+        options.captureSystemAudio = settings.systemAudioEnabled();
+        options.captureMicrophone = settings.microphoneEnabled();
+        options.separateAudioTracks = settings.separateAudioTracks();
+        options.webcamEnabled = settings.webcamEnabled();
+        options.webcamSize = qBound(50, settings.webcamSize(), 500);
+        options.webcamShape = settings.webcamShape();
+        options.webcamOffsetLeft = qMax(0, settings.webcamOffsetLeft());
+        options.webcamOffsetBottom = qMax(0, settings.webcamOffsetBottom());
+        options.webcamRotation = (qBound(0, settings.webcamOrientation(), 7) & 3) * 90;
+        options.mouseClickEffects = settings.recordMouseClicks();
+        options.mouseTrailEffects =
+            storage::ApplicationStorage::instance()
+                .configuration()
+                .value(QStringLiteral("screen_recording/mouse_trail_enabled"))
+                .toBool() ||
+            settings.mouseTrailColor().alpha() > 0;
+        options.mouseHighlightEffects = settings.mouseHighlightEnabled();
+        options.keyboardEffects = settings.showKeyboard();
+        options.recordNumberKeys = settings.recordNumberKeys();
+        options.recordLetterAndSymbolKeys = settings.recordLettersAndSymbols();
+        options.recordControlKeys = settings.recordControlKeys();
+        options.mouseTrailColor = settings.mouseTrailColor();
+        options.mouseClickColor = settings.mouseClickColor();
+        options.mouseHighlightColor = settings.mouseHighlightColor();
+        options.keyboardBackgroundColor = settings.keyboardBackgroundColor();
+        options.keyboardForegroundColor = settings.keyboardForegroundColor();
+        options.mouseTrailDurationMs = qBound(80, settings.mouseTrailDurationMs(), 3000);
+        options.mouseHighlightRadius = qBound(8, settings.mouseHighlightRadius(), 300);
+        options.keyboardSize = qBound(24, settings.keyboardSize(), 200);
+        options.systemAudioGainDb = qBound(-24, settings.systemAudioGainDb(), 24);
+        options.microphoneGainDb = qBound(-24, settings.microphoneGainDb(), 24);
+        const QString audioQuality = settings.audioQuality();
+        int audioBitrate = 0;
+        if (audioEnabled) {
+            audioBitrate = audioQuality == QStringLiteral("medium")    ? 128000
+                           : audioQuality == QStringLiteral("highest") ? 256000
+                                                                       : 192000;
+        }
+        options.audioBitrate = audioBitrate;
+        linuxRecordingCopyPath = copyPath;
+        if (!recorder->start(options))
+            linuxRecordingCopyPath = false;
+    }
+
+    struct LinuxPickedWindow {
+        QString handle;
+        QRect bounds;
+        bool kwinAvailable = false;
+        bool valid() const {
+            return !handle.isEmpty();
+        }
+    };
+
+    LinuxPickedWindow pickLinuxRecordingWindow() {
+        LinuxPickedWindow picked;
+        QDBusInterface kwin(QStringLiteral("org.kde.KWin"), QStringLiteral("/KWin"),
+                            QStringLiteral("org.kde.KWin"), QDBusConnection::sessionBus());
+        if (!kwin.isValid())
+            return picked;
+        picked.kwinAvailable = true;
+        QDBusPendingCallWatcher watcher(kwin.asyncCall(QStringLiteral("queryWindowInfo")));
+        QEventLoop selectionLoop;
+        QObject::connect(&watcher, &QDBusPendingCallWatcher::finished, &selectionLoop,
+                         &QEventLoop::quit);
+        selectionLoop.exec();
+        const QDBusPendingReply<QVariantMap> reply(watcher);
+        if (reply.isError())
+            return picked;
+        const QVariantMap info = reply.value();
+        picked.handle = info.value(QStringLiteral("uuid")).toString();
+        picked.bounds =
+            QRect(info.value(QStringLiteral("x")).toInt(), info.value(QStringLiteral("y")).toInt(),
+                  info.value(QStringLiteral("width")).toInt(),
+                  info.value(QStringLiteral("height")).toInt());
+        return picked;
+    }
+
+    void toggleLinuxScreenRecording(bool copyPath) {
+        auto* recorder = ensureLinuxScreenRecorder();
+        if (recorder->recording()) {
+            linuxRecordingCopyPath = linuxRecordingCopyPath || copyPath;
+            recorder->stop();
+            return;
+        }
+        ScreenshotController* controller = ensureScreenshotController();
+        if (controller == nullptr)
+            return;
+        if (!controller->captureAvailable()) {
+            // A second shortcut press while the selector is open cancels it.
+            controller->mcpCancelCapture();
+            return;
+        }
+        const QString linuxFormat = storage::ApplicationStorage::instance()
+                                        .configuration()
+                                        .value(QStringLiteral("screen_recording/linux_format"))
+                                        .toString();
+        if (linuxFormat == QStringLiteral("m4a")) {
+            startLinuxScreenRecording({}, copyPath);
+            return;
+        }
+        const QString target = storage::ApplicationStorage::instance()
+                                   .configuration()
+                                   .value(QStringLiteral("screen_recording/target"))
+                                   .toString();
+        if (target == QStringLiteral("window")) {
+            const LinuxPickedWindow picked = pickLinuxRecordingWindow();
+            if (!picked.kwinAvailable) {
+                // No KWin window picker (GNOME, wlroots, ...): let the portal's
+                // own picker choose the window and record that stream as-is.
+                linuxRecordingCopyPath = copyPath;
+                startLinuxScreenRecording({}, copyPath, {}, {}, true);
+                return;
+            }
+            if (!picked.valid())
+                return;
+            startLinuxScreenRecording({}, copyPath, picked.handle, picked.bounds);
+            return;
+        }
+        linuxRecordingCopyPath = copyPath;
+        controller->beginLinuxRecordingSelection(copyPath);
+    }
+
+    void copyLinuxRecordingPath(const QString& path) {
+        const QString displayPath = QDir::toNativeSeparators(path);
+        // Wayland rejects clipboard writes from unfocused clients. Klipper owns
+        // the session clipboard and accepts them over D-Bus, so prefer it and
+        // fall back to Qt's clipboard when Klipper is not running.
+        QDBusInterface klipper(QStringLiteral("org.kde.klipper"), QStringLiteral("/klipper"),
+                               QStringLiteral("org.kde.klipper.klipper"),
+                               QDBusConnection::sessionBus());
+        if (klipper.isValid()) {
+            const QDBusMessage reply =
+                klipper.call(QStringLiteral("setClipboardContents"), displayPath);
+            if (reply.type() != QDBusMessage::ErrorMessage)
+                return;
+        }
+        auto* mimeData = new QMimeData;
+        mimeData->setText(displayPath);
+        mimeData->setUrls({QUrl::fromLocalFile(path)});
+        QGuiApplication::clipboard()->setMimeData(mimeData);
+    }
+
+    void dismissLinuxRecordingIndicator() {
+        if (!linuxRecordingIndicator)
+            return;
+        linuxRecordingIndicator->hide();
+        linuxRecordingIndicator->deleteLater();
+        linuxRecordingIndicator.clear();
+    }
+#endif
+
     void showGeneralSettings() {
         ensureMainWindow().showGeneralSettings();
     }
@@ -2461,6 +2766,12 @@ class ApplicationController::Impl {
     std::unique_ptr<ScreenshotOcrRecognitionService> ocrRecognition;
     bool deferSynchronizedOcrModel = false;
     std::unique_ptr<ScreenshotController> screenshotController;
+#ifdef Q_OS_LINUX
+    std::unique_ptr<presentation::recording::LinuxScreenRecorder> linuxScreenRecorder;
+    QPointer<presentation::recording::LinuxRecordingIndicator> linuxRecordingIndicator;
+    bool linuxRecordingCopyPath = false;
+    QString linuxLastRecordingPath;
+#endif
     std::unique_ptr<presentation::GlobalCanvasController> globalCanvasController;
     // Graph cancellation borrows direct capture even when construction unwinds before Impl's
     // destructor can run its explicit shutdown sequence. Destroy both MCP owners first.
@@ -2570,5 +2881,9 @@ void ApplicationController::handleLaunchRequest(const QStringList& arguments,
 
 void ApplicationController::restorePinnedWindows() {
     m_impl->restorePinnedWindows();
+}
+
+void ApplicationController::triggerQuickAction(presentation::GlobalShortcutAction action) {
+    m_impl->dispatchQuickAction(action);
 }
 } // namespace snow_shot::app

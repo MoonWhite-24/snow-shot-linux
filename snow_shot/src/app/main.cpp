@@ -2,6 +2,7 @@
 #include "snow_shot/platform/applicationqos.h"
 #include "snow_shot/app/applicationcontroller.h"
 #include "snow_shot/app/applicationrestart.h"
+#include "snow_shot/presentation/globalshortcuttypes.h"
 #include <QTemporaryDir>
 #include <QLocalServer>
 #include <QLocalSocket>
@@ -26,7 +27,11 @@
 #include "snow_shot/update/startupupdate.h"
 #include "snow_shot/diagnostics/diagnostics.h"
 #include "snow_shot/diagnostics/diagnosticspaths.h"
+#if !defined(Q_OS_LINUX)
 #include "snow_shot/diagnostics/ffmpegdiagnostics.h"
+#else
+#include "snow_shot/media/mediamodule.h"
+#endif
 #include "diagnosticsbridge.h"
 #include "startupregistrationreport.h"
 #include "updateprobe.h"
@@ -48,6 +53,7 @@
 #include <QJsonObject>
 #include <QDebug>
 #include <QFileInfo>
+#include <QPixmapCache>
 #include <QRegularExpression>
 #include <QString>
 #include <QDir>
@@ -57,6 +63,10 @@
 #include <utility>
 #include <optional>
 #include <cstdio>
+
+#if defined(__GLIBC__)
+#include <malloc.h>
+#endif
 #include "snow_capture.h"
 #include "snow_recording.h"
 #ifdef SNOW_SHOT_MCP_TEST_FIXTURE
@@ -112,6 +122,14 @@ QString updateInstallationRoot(const QString& executableDirectory) {
 } // namespace
 
 int main(int argc, char* argv[]) {
+#if defined(__GLIBC__)
+    // Qt, the capture workers and FFmpeg allocate from many threads. glibc
+    // otherwise creates up to 8 * CPU count arenas, each retaining freed pages;
+    // capping the arena count and trimming earlier keeps the resident set much
+    // closer to the live heap on this workload.
+    mallopt(M_ARENA_MAX, 4);
+    mallopt(M_TRIM_THRESHOLD, 256 * 1024);
+#endif
     if (argc > 1 && QByteArray(argv[1]) == "--distribution-probe") {
         if (argc != 2)
             return 64;
@@ -444,7 +462,11 @@ int main(int argc, char* argv[]) {
             snow_capture_set_backend_attempt_callback(nullptr);
             snow_capture_set_first_frame_timeout_callback(nullptr);
 #endif
+#if defined(Q_OS_LINUX)
+            snow_shot::media::stopFfmpegDiagnostics();
+#else
             snow_shot::diagnostics::stopFfmpegDiagnostics();
+#endif
             snow_shot::diagnostics::DiagnosticsService::instance().shutdown();
         }
     };
@@ -498,6 +520,12 @@ int main(int argc, char* argv[]) {
     // Qt platform teardown still needs the emergency writer and session marker.
     DiagnosticsLifetime diagnosticsLifetime;
     QApplication app(argc, argv);
+#ifdef Q_OS_LINUX
+    // Icons are the main user of the shared pixmap cache; screenshots render
+    // through dedicated canvas backing stores instead. Keep the icon cache
+    // bounded so idle RSS does not grow with every visited settings page.
+    QPixmapCache::setCacheLimit(4096);
+#endif
     snow_shot::app::SingleInstanceCoordinator singleInstance(std::move(reservation));
     if (earlyDiagnostics) {
         diagnosticsLifetime.started = true;
@@ -537,8 +565,9 @@ int main(int argc, char* argv[]) {
         snow_shot::diagnostics::DiagnosticsService::instance().startPrepared(prepareDiagnostics());
     }
 
-#ifndef Q_OS_MACOS
+#if !defined(Q_OS_MACOS) && !defined(Q_OS_LINUX)
     // macOS updates use a downloaded DMG, not the standalone transaction helper.
+    // The Linux build ships without the standalone updater binary for now.
     if (!snow_shot::app::distribution::isStoreManaged()) {
         const QString executableDirectory = QCoreApplication::applicationDirPath();
         const QString updateRoot = updateInstallationRoot(executableDirectory);
@@ -591,7 +620,9 @@ int main(int argc, char* argv[]) {
         }
     }
 #endif
+#if !defined(Q_OS_LINUX)
     snow_shot::diagnostics::installFfmpegDiagnostics();
+#endif
 #ifdef Q_OS_WIN
     snow_capture_set_backend_attempt_callback(
         snow_shot::diagnostics::captureBackendAttemptCallback);
@@ -796,6 +827,16 @@ int main(int argc, char* argv[]) {
             });
         singleInstance.finishPrimaryStartup();
     });
+#ifdef Q_OS_LINUX
+    // Smoke-test hook: Linux has no global-shortcut backend yet, so this runs the
+    // exact quick-action path a tray click or a registered hotkey would use.
+    if (QCoreApplication::arguments().contains(QStringLiteral("--linux-capture-once"))) {
+        QTimer::singleShot(1500, &app, [&applicationController] {
+            applicationController.triggerQuickAction(
+                snow_shot::presentation::GlobalShortcutAction::Screenshot);
+        });
+    }
+#endif
     if (administratorRestart)
         applicationController.showMainWindow();
     snow_shot::diagnostics::logEvent(QStringLiteral("snow_shot.app"),

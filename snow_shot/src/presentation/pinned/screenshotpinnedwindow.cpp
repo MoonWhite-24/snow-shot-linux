@@ -1,3 +1,4 @@
+#include "../../qtcompat.h"
 #include "snow_shot/presentation/imageeditingdocument.h"
 #include "widgets/detail/window_modality.h"
 #include "snow_shot/presentation/screenshotmanualsave.h"
@@ -26,6 +27,9 @@
 #ifdef Q_OS_WIN
 #include "../../platform/windows/localwindowsurfaceowner.h"
 #include <qt_windows.h>
+#endif
+#ifdef Q_OS_LINUX
+#include "snow_shot/platform/linux/kwinwindowstacking.h"
 #endif
 #include "snow_shot/presentation/screenshotprintservice.h"
 #include "snow_shot/presentation/screenshotairdropservice.h"
@@ -223,7 +227,7 @@ QByteArray serializeRecognitionResults(const ScreenshotRecognitionResults& sourc
     QDataStream stream(&bytes, QIODevice::WriteOnly);
     // Pinned records do not store a Qt stream version alongside their recognition payload.
     // Preserve the existing wire format independently of the Qt version compiling this code.
-    stream.setVersion(QDataStream::Qt_6_11);
+    stream.setVersion(snow_qt_compat::kStreamVersion);
     stream << results.key << quint8(results.text.has_value() ? 1 : 0)
            << quint8(results.table.has_value() ? 1 : 0) << quint8(results.qr.has_value() ? 1 : 0);
     if (results.text.has_value() && results.text->presentation != nullptr) {
@@ -444,15 +448,20 @@ void applyStaysOnTopFlag(QWidget* window, bool staysOnTop,
     }
     const Qt::WindowFlags flags = staysOnTop ? window->windowFlags() | Qt::WindowStaysOnTopHint
                                              : window->windowFlags() & ~Qt::WindowStaysOnTopHint;
-    if (flags == window->windowFlags()) {
-        return;
-    }
-    if (platform == nullptr || !platform->setStaysOnTop(staysOnTop)) {
-        if (QWindow* handle = window->windowHandle()) {
-            handle->setFlags(flags);
+    if (flags != window->windowFlags()) {
+        if (platform == nullptr || !platform->setStaysOnTop(staysOnTop)) {
+            if (QWindow* handle = window->windowHandle()) {
+                handle->setFlags(flags);
+            }
         }
+        window->overrideWindowFlags(flags);
     }
-    window->overrideWindowFlags(flags);
+#ifdef Q_OS_LINUX
+    // Wayland's xdg_toplevel has no always-on-top request; KWin scripting owns
+    // that band. This also runs when the Qt flags already match (the default
+    // pin construction sets WindowStaysOnTopHint up front).
+    snow_shot::platform::linux::applyWindowKeepAbove(window, staysOnTop);
+#endif
 }
 
 QList<QPointer<ScreenshotPinnedWindow>>& livePinnedWindows() {
@@ -2185,6 +2194,9 @@ void ScreenshotPinnedWindow::restorePersistentState(const Config& config) {
         m_thumbnailMode = false;
         m_preThumbnailNativeGeometry = {};
         m_preThumbnailPlacement = {};
+        // New pins start in the keep-above band; on Wayland the marker must be
+        // in place before the surface is mapped.
+        applyStaysOnTopFlag(this, m_alwaysOnTop, m_platform.get());
         return;
     }
     // Applied before the native window exists: the cleared hint then shapes
@@ -6883,7 +6895,7 @@ ScreenshotPinnedWindow::cachedPinnedExportSource(ScreenshotPinnedViewportExportS
     }
     QByteArray revision;
     QDataStream revisionStream(&revision, QIODevice::WriteOnly);
-    revisionStream.setVersion(QDataStream::Qt_6_11);
+    revisionStream.setVersion(snow_qt_compat::kStreamVersion);
     revisionStream << m_presentationGeneration << m_runtime.documentRevision()
                    << m_textAnnotations.revision() << request.backgroundImage.cacheKey()
                    << request.smartErase.cacheKey();
@@ -6891,7 +6903,7 @@ ScreenshotPinnedWindow::cachedPinnedExportSource(ScreenshotPinnedViewportExportS
         m_pinnedRenderCache.reset();
     QByteArray key;
     QDataStream stream(&key, QIODevice::WriteOnly);
-    stream.setVersion(QDataStream::Qt_6_11);
+    stream.setVersion(snow_qt_compat::kStreamVersion);
     stream << request.visibleCanvasRect.has_value() << request.visibleCanvasRect.value_or(QRectF());
     stream << !request.textAnnotations.empty();
     stream << revision << request.backgroundCanvasRect << request.contentPixelSize
@@ -11086,6 +11098,25 @@ bool ScreenshotPinnedWindow::startWindowMove(std::optional<QPoint> nativePress) 
         return false;
     }
     stopAttentionShake();
+#ifdef Q_OS_LINUX
+    // Wayland has no client-driven window positioning: the controlled geometry
+    // transaction below would only call setGeometry(), which the compositor
+    // ignores. Hand the drag to KWin through xdg_toplevel.move instead.
+    if (QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+        QWindow* waylandHandle = windowHandle();
+        if (!windowDragEnabled() || waylandHandle == nullptr) {
+            return false;
+        }
+        if (m_recognitionContent != nullptr && (m_ocrMode || m_hiddenTextSelection)) {
+            m_recognitionContent->clearTextSelection();
+        }
+        exitHideToTop();
+        if (waylandHandle->startSystemMove()) {
+            return true;
+        }
+        return false;
+    }
+#endif
     if (m_platform->usesControlledInteraction()) {
         return beginControlledInteraction(
             m_platform->pointerPosition().value_or(QPointF(QCursor::pos())), {});

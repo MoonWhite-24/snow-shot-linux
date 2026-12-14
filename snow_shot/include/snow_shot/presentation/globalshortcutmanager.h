@@ -28,6 +28,15 @@ class GlobalShortcutBackend {
     validateShortcut(const snow_shot::shortcuts::ShortcutBinding& binding) const = 0;
     [[nodiscard]] virtual GlobalShortcutBackendResult
     registerShortcut(int registrationId, const snow_shot::shortcuts::ShortcutBinding& binding) = 0;
+    // persistentId identifies the logical binding across process lifetimes
+    // (unlike registrationId, which is allocated per run). Backends that keep
+    // registrations outside the process use it; the default ignores it.
+    [[nodiscard]] virtual GlobalShortcutBackendResult
+    registerStableShortcut(int registrationId, const QString& persistentId,
+                           const snow_shot::shortcuts::ShortcutBinding& binding) {
+        Q_UNUSED(persistentId);
+        return registerShortcut(registrationId, binding);
+    }
     virtual void unregisterShortcut(int registrationId) = 0;
     // ID zero queries Escape only, for mouse-invoked pickers.
     [[nodiscard]] virtual std::optional<GlobalShortcutInputState> inputState(int) const {

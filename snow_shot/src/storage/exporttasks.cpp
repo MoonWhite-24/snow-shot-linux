@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "../qtcompat.h"
 #include "snow_shot/storage/exporttasks.h"
 
 #include <QCoreApplication>
@@ -85,7 +86,7 @@ const QList<ExportTaskOption>& exportTaskOptions(ExportTrigger trigger) {
 QString exportTaskScopedKey(ExportTrigger trigger) {
     if (!supportsType(trigger, Type::Normal))
         return {};
-    return exportTaskRow(trigger).key + QStringLiteral("_scoped");
+    return snow_qt_compat::viewToString(exportTaskRow(trigger).key) + QStringLiteral("_scoped");
 }
 
 QStringList exportTaskScopedOptionIds(ExportTrigger trigger) {

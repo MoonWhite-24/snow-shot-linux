@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "../qtcompat.h"
 #include "snow_shot/storage/exportfilename.h"
 
 #include <utility>
@@ -50,6 +51,6 @@ QString composeExportFileName(QString stem, QStringView suffix, qsizetype maximu
         while (stem.endsWith(u'.') || stem.endsWith(u' '))
             stem.chop(1);
     }
-    return stem + suffix;
+    return stem + snow_qt_compat::viewToString(suffix);
 }
 } // namespace snow_shot::storage

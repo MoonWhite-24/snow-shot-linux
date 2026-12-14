@@ -37,8 +37,14 @@ RadialMenuLayout defaultRadialMenuLayout() {
     };
     static_assert(innerRing.size() == radialMenuSectorsPerRing);
     RadialMenuLayout layout;
-    std::transform(innerRing.begin(), innerRing.end(), layout.begin(),
-                   presentation::globalShortcutConfigurationKey);
+    for (std::size_t index = 0; index < innerRing.size(); ++index) {
+        // Actions absent from this build (for example screen recording on the
+        // Linux port) would be dropped when the stored layout is sanitized, so
+        // leave their slot empty instead of creating a default that changes on
+        // first reload.
+        if (presentation::globalActionSupportedInBuild(innerRing[index]))
+            layout[index] = presentation::globalShortcutConfigurationKey(innerRing[index]);
+    }
     layout[radialMenuSectorsPerRing] = radialMenuMainWindowId();
     return layout;
 }

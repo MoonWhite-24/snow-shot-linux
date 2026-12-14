@@ -146,9 +146,18 @@ class ScreenshotOcrRecognitionService::Impl final {
                             scheduleReconcile();
                             return;
                         }
+#ifdef Q_OS_LINUX
+                        // Linux uses the bundled native worker. An asset failure
+                        // here means the installation is damaged, so surface the
+                        // affected requests instead of retrying forever.
+                        Q_UNUSED(error);
+                        failPendingForAssetError();
+                        return;
+#else
                         qWarning().noquote() << "OCR asset preparation failed:" << error;
                         failPendingForAssetError();
                         scheduleAssetRetry();
+#endif
                     });
         }
         if (!options.processPath.isEmpty() && !options.paragraphModelPath.isEmpty()) {

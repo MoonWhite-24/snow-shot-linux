@@ -2318,6 +2318,10 @@
             <translation>Дочерние элементы</translation>
         </message>
         <message>
+            <source>Choose a rounded square or a circular camera overlay</source>
+            <translation>Скруглённый квадрат или круг для изображения камеры</translation>
+        </message>
+        <message>
             <source>Choose actions that use their usual screenshot workflow</source>
             <translation>Выберите действия, для которых сохраняется обычный порядок работы со снимком</translation>
         </message>
@@ -2506,6 +2510,10 @@
             <translation>Выберите, куда сохранять файлы записи</translation>
         </message>
         <message>
+            <source>Choose whether the recording captures a dragged area or a window picked from the desktop</source>
+            <translation>Записывать выделенную область или выбранное окно рабочего стола</translation>
+        </message>
+        <message>
             <source>Choose whether to keep editable screenshot sessions, only final images, or no new history</source>
             <translation>Выберите, сохранять ли редактируемые сеансы скриншотов, только итоговые изображения или не вести новую историю</translation>
         </message>
@@ -2524,6 +2532,10 @@
         <message>
             <source>Choose which tasks run after a successful image export</source>
             <translation>Выберите задачи, выполняемые после успешного экспорта изображения</translation>
+        </message>
+        <message>
+            <source>Circle</source>
+            <translation>Круг</translation>
         </message>
         <message>
             <source>Clear</source>
@@ -3046,8 +3058,16 @@
             <translation>Перетаскивайте инструменты, чтобы изменить порядок, объединить в группы или скрыть их на плавающей панели</translation>
         </message>
         <message>
+            <source>Draw a colored circle around the current pointer position</source>
+            <translation>Рисовать цветной круг вокруг текущего положения указателя</translation>
+        </message>
+        <message>
             <source>Draw a dashed crosshair at the pointer while guides are enabled</source>
             <translation>Рисовать пунктирное перекрестие у указателя при включённых направляющих</translation>
+        </message>
+        <message>
+            <source>Draw a fading trail behind the moving pointer</source>
+            <translation>Рисовать затухающий след за движущимся указателем</translation>
         </message>
         <message>
             <source>Draw a solid crosshair at the active monitor center while guides are enabled</source>
@@ -3056,6 +3076,10 @@
         <message>
             <source>Draw a solid crosshair at the screenshot selection center</source>
             <translation>Рисовать сплошное перекрестие в центре выделенной области скриншота</translation>
+        </message>
+        <message>
+            <source>Draw an expanding ring around each mouse click</source>
+            <translation>Рисовать расходящееся кольцо вокруг каждого щелчка мышью</translation>
         </message>
         <message>
             <source>Draw four guide segments around the sampled center pixel</source>
@@ -3442,6 +3466,10 @@
             <translation>Пресеты цвета подсветки</translation>
         </message>
         <message>
+            <source>Highlight the cursor</source>
+            <translation>Подсвечивать курсор</translation>
+        </message>
+        <message>
             <source>Icon</source>
             <translation>Значок</translation>
         </message>
@@ -3742,12 +3770,24 @@
             <translation>Низкая</translation>
         </message>
         <message>
+            <source>M4A audio</source>
+            <translation>Аудио M4A</translation>
+        </message>
+        <message>
             <source>MCP</source>
             <translation>MCP</translation>
         </message>
         <message>
             <source>MCP connection and client setup</source>
             <translation>Подключение MCP и настройка клиента</translation>
+        </message>
+        <message>
+            <source>MP4 records video with audio; M4A records audio only</source>
+            <translation>MP4 записывает видео со звуком; M4A записывает только звук</translation>
+        </message>
+        <message>
+            <source>MP4 video</source>
+            <translation>Видео MP4</translation>
         </message>
         <message>
             <source>MSAA</source>
@@ -3848,6 +3888,14 @@
         <message>
             <source>Minimum confidence required to switch to the secondary target language</source>
             <translation>Минимальная достоверность для переключения на дополнительный целевой язык</translation>
+        </message>
+        <message>
+            <source>Mix the default audio output into the recording as an AAC track</source>
+            <translation>Добавлять звук устройства в запись как дорожку AAC</translation>
+        </message>
+        <message>
+            <source>Mix the default microphone into the recording as an AAC track</source>
+            <translation>Добавлять звук микрофона в запись как дорожку AAC</translation>
         </message>
         <message>
             <source>Model hot start</source>
@@ -4096,6 +4144,14 @@
         <message>
             <source>Overlay</source>
             <translation>Заполнить</translation>
+        </message>
+        <message>
+            <source>Overlay recently pressed keyboard shortcuts on the recording</source>
+            <translation>Показывать недавно нажатые сочетания клавиш на записи</translation>
+        </message>
+        <message>
+            <source>Overlay the default camera in the bottom-left corner of the recording</source>
+            <translation>Накладывать изображение камеры в левом нижнем углу записи</translation>
         </message>
         <message>
             <source>PDF</source>
@@ -4410,6 +4466,14 @@
             <translation>Распознанный текст и языковые инструменты</translation>
         </message>
         <message>
+            <source>Record microphone</source>
+            <translation>Записывать микрофон</translation>
+        </message>
+        <message>
+            <source>Record mouse clicks</source>
+            <translation>Записывать щелчки мышью</translation>
+        </message>
+        <message>
             <source>Record screen</source>
             <translation>Записать экран</translation>
         </message>
@@ -4418,8 +4482,16 @@
             <translation>Записывать отдельные звуковые дорожки</translation>
         </message>
         <message>
+            <source>Record system audio</source>
+            <translation>Записывать системный звук</translation>
+        </message>
+        <message>
             <source>Record video</source>
             <translation>Записать видео</translation>
+        </message>
+        <message>
+            <source>Record webcam</source>
+            <translation>Записывать веб-камеру</translation>
         </message>
         <message>
             <source>Record/copy video</source>
@@ -4438,12 +4510,20 @@
             <translation>Папка записей</translation>
         </message>
         <message>
+            <source>Recording format</source>
+            <translation>Формат записи</translation>
+        </message>
+        <message>
             <source>Recording output location and filename settings</source>
             <translation>Расположение и имена файлов записей</translation>
         </message>
         <message>
             <source>Recording shortcuts</source>
             <translation>Горячие клавиши записи экрана</translation>
+        </message>
+        <message>
+            <source>Recording target</source>
+            <translation>Цель записи</translation>
         </message>
         <message>
             <source>Recording temporary files</source>
@@ -4588,6 +4668,10 @@
         <message>
             <source>Rotate counterclockwise</source>
             <translation>Повернуть против часовой стрелки</translation>
+        </message>
+        <message>
+            <source>Rounded square</source>
+            <translation>Скруглённый квадрат</translation>
         </message>
         <message>
             <source>Run after %1 seconds</source>
@@ -4930,6 +5014,10 @@
             <translation>Анимация выделения</translation>
         </message>
         <message>
+            <source>Selection area</source>
+            <translation>Выделенная область</translation>
+        </message>
+        <message>
             <source>Selection aspect ratio snap</source>
             <translation>Привязка выделения к соотношению сторон</translation>
         </message>
@@ -5048,6 +5136,10 @@
         <message>
             <source>Set the target bitrate for each MP4 or M4A audio track</source>
             <translation>Задать целевой битрейт каждой звуковой дорожки MP4 или M4A</translation>
+        </message>
+        <message>
+            <source>Set the webcam overlay size in pixels</source>
+            <translation>Размер наложения камеры в пикселях</translation>
         </message>
         <message>
             <source>Set the zoom percentage levels used by the mouse wheel</source>
@@ -5174,8 +5266,16 @@
             <translation>Показывать главное окно</translation>
         </message>
         <message>
+            <source>Show mouse trail</source>
+            <translation>Показывать след курсора</translation>
+        </message>
+        <message>
             <source>Show original image preview</source>
             <translation>Показывать предпросмотр исходного изображения</translation>
+        </message>
+        <message>
+            <source>Show pressed keys</source>
+            <translation>Показывать нажатые клавиши</translation>
         </message>
         <message>
             <source>Show recording status prompts</source>
@@ -5876,6 +5976,14 @@
         <message>
             <source>WebP</source>
             <translation>WebP</translation>
+        </message>
+        <message>
+            <source>Webcam shape</source>
+            <translation>Форма веб-камеры</translation>
+        </message>
+        <message>
+            <source>Webcam size</source>
+            <translation>Размер веб-камеры</translation>
         </message>
         <message>
             <source>Wheel Menu</source>

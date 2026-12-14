@@ -33,7 +33,7 @@
 #include <QPainterPath>
 #include <QPainterPathStroker>
 #include <QPaintEngine>
-#include <QPainterStateGuard>
+#include "../../qtcompat.h"
 #include <QPen>
 #include <QPointF>
 #include <QRawFont>

@@ -48,6 +48,8 @@ ScreenshotToolPalette::Options screenshotToolbarOptions() {
     options.showTableTool = true;
     options.showQrTool = true;
     options.showImageConversionTools = true;
+    // KWin ScreenShot2 and the pipewire portal backends both support starting
+    // a region recording from the selection toolbar.
     options.showScreenRecordButton = true;
     options.showScrollingScreenshotTool = true;
     options.showSaveButton = true;

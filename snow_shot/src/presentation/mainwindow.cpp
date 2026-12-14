@@ -209,6 +209,11 @@ void MainWindow::buildUi() {
     m_titleBarBottomShadow->setObjectName(QStringLiteral("titleBarBottomShadow"));
     m_titleBarBottomShadow->hide();
 
+#ifndef Q_OS_LINUX
+    // Wayland compositors (KWin) draw their own server-side decoration, so the
+    // in-window title bar would result in two stacked title bars. Keep the
+    // native decoration on Linux and use the custom bar only where the window
+    // manager does not provide one.
     auto* titleBar = new TitleBarWidget(metric, root);
     rootLayout->addWidget(titleBar, 0);
 
@@ -224,6 +229,7 @@ void MainWindow::buildUi() {
     connect(titleBar->closeButton(), &QAbstractButton::clicked, this, &QWidget::close);
 #endif
     m_titleBar = titleBar;
+#endif
 
     auto* body = new QWidget(root);
     m_body = body;

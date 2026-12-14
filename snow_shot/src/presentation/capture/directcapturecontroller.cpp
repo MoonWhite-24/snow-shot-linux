@@ -317,6 +317,11 @@ void DirectCaptureController::captureFocusedWindow() {
 #ifdef Q_OS_MACOS
     request.window = platform::screenshotFocusedWindow();
 #endif
+#ifdef Q_OS_LINUX
+    // Wayland exposes no foreground-window handle. Ask KWin for its native
+    // interactive window picker; directcapturenative resolves the UUID.
+    request.window = 1;
+#endif
     m_impl->enqueue(std::move(request));
 }
 

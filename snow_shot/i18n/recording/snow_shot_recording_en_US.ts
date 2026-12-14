@@ -396,4 +396,176 @@ Keep this folder to recover the recording</translation>
             <translation>Show recording toolbar</translation>
         </message>
     </context>
+    <context>
+        <name>snow_shot::presentation::recording::LinuxScreenRecorder</name>
+        <message>
+            <source>Audio recording needs an enabled microphone or system audio source</source>
+            <translation>Audio recording needs an enabled microphone or system audio source</translation>
+        </message>
+        <message>
+            <source>No frames were captured</source>
+            <translation>No frames were captured</translation>
+        </message>
+        <message>
+            <source>No screen is available for recording</source>
+            <translation>No screen is available for recording</translation>
+        </message>
+        <message>
+            <source>Recording failed: %1</source>
+            <translation>Recording failed: %1</translation>
+        </message>
+        <message>
+            <source>Screen capture failed</source>
+            <translation>Screen capture failed</translation>
+        </message>
+        <message>
+            <source>Screen capture failed: %1</source>
+            <translation>Screen capture failed: %1</translation>
+        </message>
+        <message>
+            <source>Screen capture is unavailable. Make sure xdg-desktop-portal is installed and running.</source>
+            <translation>Screen capture is unavailable. Make sure xdg-desktop-portal is installed and running.</translation>
+        </message>
+    </context>
+    <context>
+        <name>snow_shot::presentation::recording::RecordingTrimDialog</name>
+        <message>
+            <source> s</source>
+            <translation> s</translation>
+        </message>
+        <message>
+            <source>Balanced</source>
+            <translation>Balanced</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>Browse…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Cancel export</source>
+            <translation>Cancel export</translation>
+        </message>
+        <message>
+            <source>Canceling…</source>
+            <translation>Canceling…</translation>
+        </message>
+        <message>
+            <source>Choose a recording to trim</source>
+            <translation>Choose a recording to trim</translation>
+        </message>
+        <message>
+            <source>Choose an output file</source>
+            <translation>Choose an output file</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Close</translation>
+        </message>
+        <message>
+            <source>Copy path</source>
+            <translation>Copy path</translation>
+        </message>
+        <message>
+            <source>End</source>
+            <translation>End</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>Export</translation>
+        </message>
+        <message>
+            <source>Export complete: %1</source>
+            <translation>Export complete: %1</translation>
+        </message>
+        <message>
+            <source>Export failed: %1</source>
+            <translation>Export failed: %1</translation>
+        </message>
+        <message>
+            <source>Export preset</source>
+            <translation>Export preset</translation>
+        </message>
+        <message>
+            <source>Export trimmed recording</source>
+            <translation>Export trimmed recording</translation>
+        </message>
+        <message>
+            <source>Exporting…</source>
+            <translation>Exporting…</translation>
+        </message>
+        <message>
+            <source>Fast (larger file)</source>
+            <translation>Fast (larger file)</translation>
+        </message>
+        <message>
+            <source>Format</source>
+            <translation>Format</translation>
+        </message>
+        <message>
+            <source>M4A audio (*.m4a)</source>
+            <translation>M4A audio (*.m4a)</translation>
+        </message>
+        <message>
+            <source>M4A audio only</source>
+            <translation>M4A audio only</translation>
+        </message>
+        <message>
+            <source>MP4 video</source>
+            <translation>MP4 video</translation>
+        </message>
+        <message>
+            <source>MP4 video (*.mp4)</source>
+            <translation>MP4 video (*.mp4)</translation>
+        </message>
+        <message>
+            <source>Open folder</source>
+            <translation>Open folder</translation>
+        </message>
+        <message>
+            <source>Output file</source>
+            <translation>Output file</translation>
+        </message>
+        <message>
+            <source>Range</source>
+            <translation>Range</translation>
+        </message>
+        <message>
+            <source>Recordings (*.mp4 *.m4a *.mov)</source>
+            <translation>Recordings (*.mp4 *.m4a *.mov)</translation>
+        </message>
+        <message>
+            <source>Replace the existing file?
+%1</source>
+            <translation>Replace the existing file?
+%1</translation>
+        </message>
+        <message>
+            <source>Small file (slow)</source>
+            <translation>Small file (slow)</translation>
+        </message>
+        <message>
+            <source>Source recording</source>
+            <translation>Source recording</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>Start</translation>
+        </message>
+        <message>
+            <source>The selected range is invalid</source>
+            <translation>The selected range is invalid</translation>
+        </message>
+        <message>
+            <source>Trim recording</source>
+            <translation>Trim recording</translation>
+        </message>
+        <message>
+            <source>Unable to read this recording</source>
+            <translation>Unable to read this recording</translation>
+        </message>
+    </context>
 </TS>

@@ -102,6 +102,9 @@ enum class SettingsSelectBinding {
     ScreenRecordingClarity,
     ScreenRecordingAudioQuality,
     ScreenRecordingFrameRate,
+    ScreenRecordingTarget,
+    ScreenRecordingOutputFormat,
+    RecordingWebcamShape,
     AnimatedImageClarity,
     AnimatedImageFrameRate,
     ScreenRecordingEncoder,
@@ -180,6 +183,13 @@ enum class SettingsSwitchBinding {
     JumpToTranslationPage,
     StandaloneTranslationWindow,
     SeparateRecordingAudioTracks,
+    RecordingMicrophoneEnabled,
+    RecordingSystemAudioEnabled,
+    RecordingWebcamEnabled,
+    RecordingMouseClicks,
+    RecordingMouseTrail,
+    RecordingMouseHighlight,
+    RecordingKeyboard,
     LoopAnimatedImages,
     ScreenRecordingCaptureToolbar,
     ScreenRecordingAutoHideToolbar,
@@ -215,6 +225,7 @@ enum class SettingsIntegerBinding {
     ScreenshotDelaySeconds,
     TranslationLanguageDetectionConfidenceThreshold,
     ScreenRecordingMouseEffectsFrameRate,
+    RecordingWebcamSize,
 };
 
 enum class SettingsMultiSelectBinding {

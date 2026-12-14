@@ -1,3 +1,4 @@
+#include "../../qtcompat.h"
 #include "snow_shot/app/mcp/mcpedition.h"
 #include "mcpasyncwork_p.h"
 #include "snow_shot/platform/applicationqos.h"
@@ -590,7 +591,7 @@ class DocumentWorker final : public QObject {
                     return {failure(request, QStringLiteral("invalid_source")), {}};
                 QImageReader reader(&buffer);
                 reader.setAutoTransform(true);
-                auto size = reader.effectiveSize();
+                auto size = snow_qt_compat::imageReaderEffectiveSize(reader);
                 const bool native = !size.isValid();
                 auto nativeFormat = snow::image::Format::unknown;
                 if (native) {

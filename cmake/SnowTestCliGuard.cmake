@@ -32,6 +32,7 @@ function(snow_add_native_test_cli_guard)
         AUTOMOC OFF
         AUTORCC OFF
         AUTOUIC OFF
+        POSITION_INDEPENDENT_CODE ON
     )
 endfunction()
 
@@ -50,6 +51,7 @@ function(snow_add_qt_test_cli_guard)
         AUTOMOC OFF
         AUTORCC OFF
         AUTOUIC OFF
+        POSITION_INDEPENDENT_CODE ON
     )
 endfunction()
 

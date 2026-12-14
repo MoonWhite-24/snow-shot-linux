@@ -675,7 +675,9 @@ class GlobalShortcutManager::Impl {
                 continue;
             }
             const bool eligible = registrationEligible(action);
-            for (const auto& bindingValue : state.shortcuts) {
+            const auto& actionBindings = state.shortcuts;
+            for (int bindingIndex = 0; bindingIndex < actionBindings.size(); ++bindingIndex) {
+                const auto& bindingValue = actionBindings.at(bindingIndex);
                 GlobalShortcutBindingResult binding;
                 binding.binding = bindingValue;
                 binding.shortcut = bindingValue.portableText;
@@ -710,7 +712,13 @@ class GlobalShortcutManager::Impl {
                     state.bindings.push_back(binding);
                     continue;
                 }
-                const auto result = m_backend->registerShortcut(registrationId, bindingValue);
+                // Stable across runs (unlike registrationId) so native backends
+                // that persist shortcuts replace the same record instead of
+                // colliding with records left by earlier processes.
+                const QString persistentId =
+                    QStringLiteral("action_%1_%2").arg(actionIndex(action)).arg(bindingIndex);
+                const auto result =
+                    m_backend->registerStableShortcut(registrationId, persistentId, bindingValue);
                 binding.registered = result.registered;
                 binding.failureReason = result.failureReason;
                 binding.nativeErrorCode = result.nativeErrorCode;

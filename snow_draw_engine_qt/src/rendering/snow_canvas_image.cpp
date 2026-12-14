@@ -1177,10 +1177,17 @@ QImage snowCanvasTransformImage(const QImage& image, const QTransform& transform
                 image, image.format(),
                 [workingFormat, mirrored](const QImage& strip) {
                     QImage working = strip.convertToFormat(workingFormat);
-                    // This bounded temporary is owned by Qt, so its public in-place
-                    // flip retains its allocation. Managed external images cannot.
+                    // Linux/Qt 6.8: QImage::flip() was introduced in Qt 6.9; use
+                    // the allocating mirrored() variant on older Qt. The bounded
+                    // temporary is owned by Qt in both cases.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
                     working.flip(mirrored);
                     return std::move(working).convertToFormat(strip.format());
+#else
+                    QImage reflected = working.mirrored(
+                        mirrored.testFlag(Qt::Horizontal), mirrored.testFlag(Qt::Vertical));
+                    return reflected.convertToFormat(strip.format());
+#endif
                 },
                 mirrored);
         }

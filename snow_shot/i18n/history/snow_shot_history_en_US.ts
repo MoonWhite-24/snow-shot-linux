@@ -58,10 +58,6 @@
             <translation>%1 x %2 px  ·  %3 display(s)</translation>
         </message>
         <message>
-            <source>Cancel</source>
-            <translation>Cancel</translation>
-        </message>
-        <message>
             <source>Copy</source>
             <translation>Copy</translation>
         </message>
@@ -84,10 +80,6 @@
         <message>
             <source>Delete history entry</source>
             <translation>Delete history entry</translation>
-        </message>
-        <message>
-            <source>Delete this screenshot history entry?</source>
-            <translation>Delete this screenshot history entry?</translation>
         </message>
         <message>
             <source>Edit</source>
@@ -152,10 +144,6 @@
         <message>
             <source>Stitch images</source>
             <translation>Stitch images</translation>
-        </message>
-        <message>
-            <source>This action cannot be undone</source>
-            <translation>This action cannot be undone</translation>
         </message>
         <message>
             <source>This screenshot cannot be pinned</source>
@@ -2532,6 +2520,25 @@ Files:
         <message>
             <source>Windows · not closed / total</source>
             <translation>Windows · not closed / total</translation>
+        </message>
+    </context>
+    <context>
+        <name>history_page</name>
+        <message>
+            <source>Cancel</source>
+            <translation>Cancel</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Delete</translation>
+        </message>
+        <message>
+            <source>Delete this screenshot history entry?</source>
+            <translation>Delete this screenshot history entry?</translation>
+        </message>
+        <message>
+            <source>This action cannot be undone</source>
+            <translation>This action cannot be undone</translation>
         </message>
     </context>
     <context>

@@ -55,6 +55,12 @@ struct StartupDisplayIdentity {
     [[nodiscard]] static StartupDisplayIdentity fromDisplay(const CapturedDisplayModel& display) {
         StartupDisplayIdentity identity;
         identity.physicalRect = display.physicalRect;
+#ifdef Q_OS_LINUX
+        // Wayland exposes no stable numeric output id to applications; join the
+        // startup and native snapshots by output name (eDP-1, DP-2, ...).
+        identity.deviceName = display.name;
+        return identity;
+#else
         if (display.canvasUsesPoints || display.nativeDisplayId != 0) {
             identity.usesNativeId = true;
             identity.nativeDisplayId = display.nativeDisplayId;
@@ -62,6 +68,7 @@ struct StartupDisplayIdentity {
         }
         identity.deviceName = display.name;
         return identity;
+#endif
     }
 
     [[nodiscard]] bool sameNativeId(const StartupDisplayIdentity& qt) const {
@@ -146,7 +153,13 @@ template <typename QtStillCurrent>
             return std::nullopt;
         }
         const CapturedDisplayModel& qt = qtDisplays.at(match.index);
-        if (native.physicalRect != qt.physicalRect ||
+        if (
+#ifndef Q_OS_LINUX
+            // Qt can report an integer device pixel ratio on Wayland (for example
+            // 2.0 for a 125% output) while KWin reports the real scale (1.25).
+            // The captured pixel extent and KWin's scale define the canvas.
+            native.physicalRect != qt.physicalRect ||
+#endif
             (native.canvasUsesPoints && native.capturedLogicalRect != qt.logicalRect) ||
             !qtStillCurrent(qt)) {
             return std::nullopt;
@@ -154,7 +167,9 @@ template <typename QtStillCurrent>
         auto display = native;
         display.screen = qt.screen;
         display.logicalRect = qt.logicalRect;
+#ifndef Q_OS_LINUX
         display.logicalToPhysicalScale = qt.logicalToPhysicalScale;
+#endif
         display.geometryResolved = true;
         bindings.push_back(StartupDisplayBinding{match.index, qtSlots.at(match.index), identity,
                                                  std::move(display)});

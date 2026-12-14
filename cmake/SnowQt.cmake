@@ -49,8 +49,15 @@ macro(snow_find_qt_private module)
     endif()
     # Private Qt modules have no cross-version ABI guarantee. Resolve them only
     # from the selected public kit, including for standalone application builds.
-    find_package(Qt6${module}Private "${Qt6_VERSION}" EXACT REQUIRED CONFIG GLOBAL
-        PATHS "${Qt6_DIR}/.." NO_DEFAULT_PATH)
+    if(SNOW_SHOT_LINUX_QT_SHIM)
+        # Debian Qt6 has no standalone Qt6*Private config packages; the
+        # imported targets live in the public module configs. Let CMake search
+        # CMAKE_PREFIX_PATH for the compatibility shims in linux-port/cmake.
+        find_package(Qt6${module}Private "${Qt6_VERSION}" EXACT REQUIRED CONFIG GLOBAL)
+    else()
+        find_package(Qt6${module}Private "${Qt6_VERSION}" EXACT REQUIRED CONFIG GLOBAL
+            PATHS "${Qt6_DIR}/.." NO_DEFAULT_PATH)
+    endif()
     if(NOT Qt6${module}Private_VERSION VERSION_EQUAL Qt6_VERSION)
         message(FATAL_ERROR "The private Qt ${module} module does not match Qt ${Qt6_VERSION}")
     endif()

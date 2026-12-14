@@ -1,0 +1,7 @@
+{
+  "KPlugin": {
+    "Name": "Snow Shot Gestures",
+    "Description": "Global mouse gesture input filter for Snow Shot",
+    "EnabledByDefault": true
+  }
+}

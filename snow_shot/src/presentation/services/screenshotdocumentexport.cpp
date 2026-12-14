@@ -57,7 +57,7 @@ QByteArray zip(const QMap<QString, QByteArray>& entries, const std::function<boo
         entry.compression_method = MZ_COMPRESS_METHOD_DEFLATE;
         entry.uncompressed_size = it.value().size();
         entry.zip64 = MZ_ZIP64_DISABLE;
-        if (mz_zip_writer_add_buffer(writer, it.value().constData(),
+        if (mz_zip_writer_add_buffer(writer, const_cast<char*>(it.value().constData()),
                                      static_cast<int32_t>(it.value().size()), &entry) != MZ_OK)
             return {};
     }

@@ -30,7 +30,13 @@
 #include <QPainter>
 #include <QPointF>
 #include <QRegion>
+#include <QMoveEvent>
 #include <QScreen>
+
+#ifdef Q_OS_LINUX
+#include "snow_shot/platform/linux/waylandcapabilities.h"
+#include <LayerShellQt/window.h>
+#endif
 #include <QScopedValueRollback>
 #include <QShowEvent>
 #include <QTimer>
@@ -75,7 +81,7 @@ ScreenshotFloatingToolPaletteWindow::ScreenshotFloatingToolPaletteWindow(
     }
 
     refreshGeometryForVisibleContent(false);
-#if !defined(Q_OS_MACOS)
+#if defined(Q_OS_WIN)
     m_dpiController = new adqt::widgets::AdDpiStableWindowController(this, this);
     m_dpiController->resetBaseline();
     connect(m_dpiController, &adqt::widgets::AdDpiStableWindowController::scaleCommitReady, this,
@@ -407,6 +413,11 @@ void ScreenshotFloatingToolPaletteWindow::applyContentGeometry(const QPoint& pos
     if (geometry() != targetGeometry) {
         setGeometry(targetGeometry);
     }
+#ifdef Q_OS_LINUX
+    // setGeometry() may not emit a move event when Qt already believes the
+    // layer-shell surface is at that position; re-apply the margin explicitly.
+    updateLayerShellMargins();
+#endif
 }
 
 QRect ScreenshotFloatingToolPaletteWindow::occupiedContentRect() const {
@@ -512,6 +523,13 @@ bool ScreenshotFloatingToolPaletteWindow::event(QEvent* event) {
     if (event != nullptr) {
         if (event->type() == QEvent::WinIdChange) {
             applyPlacementScreen();
+#ifdef Q_OS_LINUX
+            // Qt recreates the native surface between captures (capture exclusion,
+            // restoreNativeSurface); LayerShellQt settings live on the QWindow and
+            // must be re-applied to the replacement surface.
+            m_layerShellConfigured = false;
+            configureLayerShell();
+#endif
             // Qt can replace the QWindow/HWND implicitly (for example when capture
             // exclusion enables composition), bypassing restoreNativeSurface().
             applyTransientOwnerWindow(this, m_transientOwnerWindow != nullptr
@@ -522,12 +540,20 @@ bool ScreenshotFloatingToolPaletteWindow::event(QEvent* event) {
 
     const bool handled = QWidget::event(event);
     if (event != nullptr && event->type() == QEvent::Move && !m_geometryCommitActive) {
-        m_lastRequestedContentPosition = contentPosition();
-        m_lastRequestedContentPositionValid = true;
-        if (m_draggingPalette) {
-            m_dragContentPosition = QPointF(m_lastRequestedContentPosition);
+#ifdef Q_OS_LINUX
+        // Layer-shell surfaces are positioned by the compositor; Qt reports a
+        // synthetic move (typically to 0,0) while the role is being set up.
+        // Only moveContentTo()/drag requests are authoritative there.
+        if (!m_layerShellConfigured)
+#endif
+        {
+            m_lastRequestedContentPosition = contentPosition();
+            m_lastRequestedContentPositionValid = true;
+            if (m_draggingPalette) {
+                m_dragContentPosition = QPointF(m_lastRequestedContentPosition);
+            }
+            updateMainToolbarPositionSnapshot();
         }
-        updateMainToolbarPositionSnapshot();
     }
     if (devicePixelRatioChanged && m_dpiController == nullptr) {
         refreshGeometryForVisibleContent(true, true);
@@ -603,6 +629,9 @@ void ScreenshotFloatingToolPaletteWindow::hideEvent(QHideEvent* event) {
 
 void ScreenshotFloatingToolPaletteWindow::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
+#ifdef Q_OS_LINUX
+    configureLayerShell();
+#endif
     applyPlacementScreen();
     const qreal currentDpr = currentWindowDevicePixelRatio();
     if (m_lastAppliedWindowDevicePixelRatio <= 0.0 ||
@@ -611,6 +640,73 @@ void ScreenshotFloatingToolPaletteWindow::showEvent(QShowEvent* event) {
     } else {
         refreshPaletteWindow(true);
     }
+}
+
+void ScreenshotFloatingToolPaletteWindow::moveEvent(QMoveEvent* event) {
+    QWidget::moveEvent(event);
+#ifdef Q_OS_LINUX
+    updateLayerShellMargins();
+#endif
+}
+
+void ScreenshotFloatingToolPaletteWindow::configureLayerShell() {
+#ifdef Q_OS_LINUX
+    if (m_layerShellConfigured) {
+        return;
+    }
+    if (QGuiApplication::platformName() != QLatin1String("wayland") ||
+        !snow_shot::platform::linux::waylandLayerShellAvailable()) {
+        return;
+    }
+    QWindow* handle = windowHandle();
+    if (handle == nullptr) {
+        return;
+    }
+    LayerShellQt::Window* layer = LayerShellQt::Window::get(handle);
+    if (layer == nullptr) {
+        return;
+    }
+    // The overlay itself is LayerTop; keep palette surfaces above it so they
+    // stay visible and clickable while the full-screen capture surface exists.
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                      LayerShellQt::Window::AnchorLeft);
+    layer->setExclusiveZone(-1);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    layer->setScope(QStringLiteral("snow-shot-palette"));
+    m_layerShellConfigured = true;
+    updateLayerShellMargins();
+#endif
+}
+
+void ScreenshotFloatingToolPaletteWindow::updateLayerShellMargins() {
+#ifdef Q_OS_LINUX
+    if (!m_layerShellConfigured) {
+        return;
+    }
+    QWindow* handle = windowHandle();
+    if (handle == nullptr) {
+        return;
+    }
+    LayerShellQt::Window* layer = LayerShellQt::Window::get(handle);
+    if (layer == nullptr) {
+        return;
+    }
+    // Layer-shell ignores client-side window positioning, and Qt does not update
+    // QWindow::position() after a setGeometry on such a surface. Drive the
+    // margins from the content position we actually requested, expressed
+    // relative to the surface's output.
+    QPoint position = pos();
+#ifdef Q_OS_LINUX
+    if (m_lastRequestedContentPositionValid) {
+        position = m_lastRequestedContentPosition - contentOffset();
+    }
+    if (QScreen* screen = handle->screen()) {
+        position -= screen->geometry().topLeft();
+    }
+#endif
+    layer->setMargins(QMargins(position.x(), position.y(), 0, 0));
+#endif
 }
 
 void ScreenshotFloatingToolPaletteWindow::paintEvent(QPaintEvent* event) {
@@ -913,7 +1009,10 @@ void ScreenshotFloatingToolPaletteWindow::syncPalettePhysicalScale() {
         return;
     }
 
-#if defined(Q_OS_MACOS)
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    // Wayland window geometry is already in logical units. Qt's screen and
+    // window DPRs can disagree on fractional-scale compositors (2.0 vs 1.25),
+    // so a reference/current DPR ratio must never rescale the palette layout.
     const qreal currentDpr = currentWindowDevicePixelRatio();
     const qreal referenceDpr = currentDpr;
 #else

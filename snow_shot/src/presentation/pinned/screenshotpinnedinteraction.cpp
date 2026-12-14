@@ -617,6 +617,12 @@ bool ScreenshotPinnedWindow::startMouseDrag(const MouseStroke& stroke, bool rele
     using enum snow_shot::mouse::Action;
     if (!stroke.press.drag)
         return false;
+    // Keep the native cross-display move and DPI anchoring on Windows. Wayland
+    // is handled the same way: the compositor owns the move because client-side
+    // setGeometry() cannot position a toplevel there.
+    const bool compositorMove =
+        !m_platform->usesControlledInteraction() ||
+        QGuiApplication::platformName().startsWith(QStringLiteral("wayland"));
     switch (*stroke.press.drag) {
     case Crop:
         return beginCropSelection(stroke.nativeOrigin);
@@ -634,8 +640,7 @@ bool ScreenshotPinnedWindow::startMouseDrag(const MouseStroke& stroke, bool rele
                                                         stroke.resizeHandle, stroke.physicalOrigin);
         if (m_selectionController && !m_selectionController->isSelected(this))
             m_selectionController->clearSelection();
-        // Keep the native cross-display move and DPI anchoring on Windows.
-        if (spontaneous && !released && !m_platform->usesControlledInteraction() &&
+        if (spontaneous && !released && compositorMove &&
             !stroke.resizeHandle && stroke.press.reportedButton == Qt::LeftButton &&
             startWindowMove(stroke.physicalOrigin))
             return true;

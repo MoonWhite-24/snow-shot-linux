@@ -35,6 +35,11 @@ quint32 screenshotFocusedWindow();
 QRectF screenshotFocusedWindowBounds();
 bool screenshotScrollPermission();
 ScrollInputResult sendScreenshotScroll(const QRect& desktopSelection, const QPoint& delta);
+#elif defined(Q_OS_LINUX)
+// X11 uses XTest; Wayland compositors do not expose a generic wheel-injection
+// protocol (the overlay instead punches an input hole for manual scrolling).
+bool screenshotScrollPermission();
+ScrollInputResult sendScreenshotScroll(const QRect& desktopSelection, const QPoint& delta);
 #else
 inline bool screenshotScrollPermission() {
     return true;

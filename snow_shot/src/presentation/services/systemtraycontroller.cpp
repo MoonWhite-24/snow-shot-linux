@@ -1,3 +1,4 @@
+#include "../../qtcompat.h"
 #include "snow_shot/app/edition.h"
 #include "snow_shot/presentation/systemtraycontroller.h"
 #include "snow_shot/presentation/systemnotificationcontroller.h"
@@ -183,7 +184,7 @@ class TrayImageCache final {
             return {};
         }
 
-        const QSize sourceSize = reader.effectiveSize();
+        const QSize sourceSize = snow_qt_compat::imageReaderEffectiveSize(reader);
         if (!sourceSize.isValid() || sourceSize.width() <= 0 || sourceSize.height() <= 0 ||
             sourceSize.width() > 16384 || sourceSize.height() > 16384 ||
             static_cast<qint64>(sourceSize.width()) * sourceSize.height() > 64LL * 1024 * 1024) {
@@ -482,6 +483,12 @@ class SystemTrayController::Impl {
                              } else if (reason == QSystemTrayIcon::MiddleClick) {
                                  dispatchClickAction(middleClickAction);
                              } else if (reason == QSystemTrayIcon::Context) {
+                                 if (trayIcon->contextMenu() != nullptr) {
+                                     // The platform backend presents the attached menu itself:
+                                     // X11 pops the QMenu at the cursor, Wayland exports it as a
+                                     // DBusMenu that Plasma renders next to the tray icon.
+                                     return;
+                                 }
                                  if (menu && menu->isPopupVisible())
                                      return;
                                  auto* popup = createMenu();
@@ -517,10 +524,48 @@ class SystemTrayController::Impl {
 
     ~Impl() {
         trayIcon->hide();
+#ifdef Q_OS_LINUX
+        destroyLinuxTrayMenu();
+#else
         trayIcon->setContextMenu(nullptr);
+#endif
         for (const auto& popup : menus)
             delete popup.data();
     }
+
+#ifdef Q_OS_LINUX
+    // Wayland gives clients no way to position a toplevel, so an app-hosted
+    // QMenu popup is centered by the compositor and cannot be grabbed. Instead,
+    // attach a persistent menu to QSystemTrayIcon: Qt 6.8 registers a
+    // StatusNotifierItem on Wayland and exports the menu over DBusMenu, letting
+    // Plasma render it natively next to the tray icon. On X11 the backend pops
+    // the same QMenu at the cursor itself.
+    void ensureLinuxTrayMenu() {
+        if (linuxTrayMenu != nullptr) {
+            return;
+        }
+        linuxTrayMenu = new adqt::widgets::AdContextMenu;
+        // Plasma shows its own rendering of the exported menu; keep this one
+        // alive for the whole tray lifetime and never retire it on hide.
+        linuxTrayMenu->setDeleteOnHide(false);
+        linuxTrayMenu->setObjectName(QStringLiteral("systemTrayMenu"));
+        linuxTrayMenu->setMinimumWidth(300);
+        new TrayMenuSkinBinding(linuxTrayMenu);
+        buildMenu(linuxTrayMenu);
+        retranslateUi();
+        setMenuOptions(menuOptions, true);
+        trayIcon->setContextMenu(linuxTrayMenu);
+    }
+
+    void destroyLinuxTrayMenu() {
+        if (linuxTrayMenu == nullptr) {
+            return;
+        }
+        trayIcon->setContextMenu(nullptr);
+        delete linuxTrayMenu;
+        linuxTrayMenu = nullptr;
+    }
+#endif
 
     adqt::widgets::AdContextMenu* createMenu() {
         if (menu)
@@ -535,7 +580,7 @@ class SystemTrayController::Impl {
         actions.clear();
         checkableQuickActions.clear();
         separatorsBeforeGroup.clear();
-        buildMenu();
+        buildMenu(menu);
         retranslateUi();
         setMenuOptions(menuOptions, true);
         return menu;
@@ -608,13 +653,13 @@ class SystemTrayController::Impl {
         notificationDelivery->show({title, message, severity, action, filePath});
     }
 
-    void buildMenu() {
+    void buildMenu(adqt::widgets::AdContextMenu* target) {
         separatorsBeforeGroup.resize(groups.size());
         QString windowGroupingOptionId;
         for (int groupIndex = 0; groupIndex < groups.size(); ++groupIndex) {
             const settings::SettingsTrayMenuGroupDefinition& group = groups.at(groupIndex);
             if (groupIndex > 0) {
-                QAction* separator = menu->addSeparator();
+                QAction* separator = target->addSeparator();
                 separator->setObjectName(QStringLiteral("trayMenuSeparator-%1").arg(group.id));
                 separatorsBeforeGroup[groupIndex] = separator;
             }
@@ -627,7 +672,7 @@ class SystemTrayController::Impl {
                 }
                 const adqt::icons::IconRef icon =
                     option.iconFactory ? option.iconFactory() : adqt::icons::IconRef{};
-                QAction* action = menu->addItem(QString(), icon);
+                QAction* action = target->addItem(QString(), icon);
                 action->setObjectName(
                     settings::generatedObjectName(QStringLiteral("tray-menu-action"), option.id));
                 action->setData(option.id);
@@ -655,7 +700,7 @@ class SystemTrayController::Impl {
                                      &SystemTrayController::restartRequested);
                     break;
                 case settings::SettingsTrayMenuOptionKind::Exit:
-                    menu->setActionDanger(action);
+                    target->setActionDanger(action);
                     QObject::connect(action, &QAction::triggered, &q,
                                      &SystemTrayController::exitRequested);
                     break;
@@ -665,7 +710,24 @@ class SystemTrayController::Impl {
             }
         }
         QAction* showMainWindow = actions.value(QStringLiteral("tray.show-main-window"));
-        groupMenuAction = menu->addLazySubMenu(
+#ifdef Q_OS_LINUX
+        QAction* trimRecording = target->addItem(
+            QCoreApplication::translate("SystemTrayController", "Trim recording…"));
+        trimRecording->setObjectName(QStringLiteral("trayMenuTrimRecording"));
+        QObject::connect(trimRecording, &QAction::triggered, &q,
+                         &SystemTrayController::trimRecordingRequested);
+        if (showMainWindow != nullptr)
+            target->insertAction(showMainWindow, trimRecording);
+        // Plasma renders the exported menu itself and never emits aboutToShow
+        // in this process, so a lazy shell would stay permanently empty.
+        groupMenu = target->addSubMenu(QString(), custom_outlined_icons::Group());
+        groupMenu->setObjectName(QStringLiteral("systemTrayWindowGroupMenu"));
+        groupMenu->setMinimumWidth(300);
+        new TrayMenuSkinBinding(groupMenu);
+        rebuildGroupMenu();
+        groupMenuAction = groupMenu->menuAction();
+#else
+        groupMenuAction = target->addLazySubMenu(
             QString(),
             [this](auto* popup) {
                 groupMenu = popup;
@@ -675,13 +737,14 @@ class SystemTrayController::Impl {
                 rebuildGroupMenu();
             },
             custom_outlined_icons::Group());
+#endif
         groupMenuAction->setObjectName(QStringLiteral("systemTrayWindowGroupAction"));
         if (!windowGroupingOptionId.isEmpty()) {
             groupMenuAction->setData(windowGroupingOptionId);
             actions.insert(windowGroupingOptionId, groupMenuAction);
         }
         if (showMainWindow != nullptr)
-            menu->insertAction(showMainWindow, groupMenuAction);
+            target->insertAction(showMainWindow, groupMenuAction);
         updateGroupMenuTitle();
     }
 
@@ -694,14 +757,45 @@ class SystemTrayController::Impl {
 
     void requestGroupMenuRefresh() {
         updateGroupMenuTitle();
+#ifdef Q_OS_LINUX
+        // The exported DBusMenu is populated eagerly and must stay current even
+        // though this process never opens it.
+        if (groupMenu != nullptr)
+            rebuildGroupMenu();
+#else
         if (groupMenu && groupMenu->isPopupVisible() && !groupMenu->isRetiring())
             rebuildGroupMenu();
+#endif
+    }
+
+    void populateDeleteSpecifiedMenu(adqt::widgets::AdContextMenu* popup) {
+        popup->setObjectName(QStringLiteral("systemTrayDeleteSpecifiedGroupMenu"));
+        popup->setMinimumWidth(300);
+        new TrayMenuSkinBinding(popup);
+        for (const auto& group : groupManager->displaySnapshot()) {
+            const auto counts = group.counts;
+            QAction* action = popup->addItem(group.name);
+            popup->setActionBadge(action,
+                                  QStringLiteral("%1/%2").arg(counts.nonIgnored).arg(counts.total));
+            action->setObjectName(
+                QStringLiteral("systemTrayDeleteSpecifiedGroupAction-%1").arg(group.id));
+            action->setData(group.id);
+            QObject::connect(action, &QAction::triggered, &q, [this, id = group.id]() {
+                groupManager->openDeleteSpecifiedGroupConfirmation(id, nullptr);
+            });
+        }
     }
 
     void rebuildGroupMenu() {
         if (groupMenu == nullptr || groupManager == nullptr) {
             return;
         }
+#ifdef Q_OS_LINUX
+        // Eager submenus are parented to the group menu; drop the previous one
+        // before repopulating so repeated group changes do not accumulate them.
+        delete linuxDeleteSpecifiedMenu.data();
+        linuxDeleteSpecifiedMenu = nullptr;
+#endif
         groupMenu->clear();
         updateGroupMenuTitle();
         const auto currentGroups = groupManager->displaySnapshot();
@@ -736,26 +830,18 @@ class SystemTrayController::Impl {
         QObject::connect(deleteEmpty, &QAction::triggered, &q,
                          [this]() { groupManager->openDeleteEmptyGroupsConfirmation(nullptr); });
 
+#ifdef Q_OS_LINUX
+        linuxDeleteSpecifiedMenu = groupMenu->addSubMenu(
+            QCoreApplication::translate("SystemTrayController", "Delete specified group"),
+            custom_outlined_icons::Delete());
+        populateDeleteSpecifiedMenu(linuxDeleteSpecifiedMenu);
+        QAction* deleteSpecified = linuxDeleteSpecifiedMenu->menuAction();
+#else
         auto* deleteSpecified = groupMenu->addLazySubMenu(
             QCoreApplication::translate("SystemTrayController", "Delete specified group"),
-            [this](auto* popup) {
-                popup->setObjectName(QStringLiteral("systemTrayDeleteSpecifiedGroupMenu"));
-                popup->setMinimumWidth(300);
-                new TrayMenuSkinBinding(popup);
-                for (const auto& group : groupManager->displaySnapshot()) {
-                    const auto counts = group.counts;
-                    QAction* action = popup->addItem(group.name);
-                    popup->setActionBadge(
-                        action, QStringLiteral("%1/%2").arg(counts.nonIgnored).arg(counts.total));
-                    action->setObjectName(
-                        QStringLiteral("systemTrayDeleteSpecifiedGroupAction-%1").arg(group.id));
-                    action->setData(group.id);
-                    QObject::connect(action, &QAction::triggered, &q, [this, id = group.id]() {
-                        groupManager->openDeleteSpecifiedGroupConfirmation(id, nullptr);
-                    });
-                }
-            },
+            [this](auto* popup) { populateDeleteSpecifiedMenu(popup); },
             custom_outlined_icons::Delete());
+#endif
         deleteSpecified->setObjectName(QStringLiteral("systemTrayDeleteSpecifiedGroupAction"));
     }
 
@@ -899,6 +985,10 @@ class SystemTrayController::Impl {
     QPointer<adqt::widgets::AdContextMenu> menu;
     QList<QPointer<adqt::widgets::AdContextMenu>> menus;
     QSystemTrayIcon* trayIcon = nullptr;
+#ifdef Q_OS_LINUX
+    adqt::widgets::AdContextMenu* linuxTrayMenu = nullptr;
+    QPointer<adqt::widgets::AdContextMenu> linuxDeleteSpecifiedMenu;
+#endif
 #ifdef Q_OS_MACOS
     std::unique_ptr<platform::macos::SystemNotificationService> notifications;
 #endif
@@ -951,6 +1041,13 @@ SystemTrayController::SystemTrayController(const settings::TrayCommandManifest& 
 SystemTrayController::~SystemTrayController() = default;
 
 adqt::widgets::AdContextMenu* SystemTrayController::createContextMenu() {
+#ifdef Q_OS_LINUX
+    // Linux keeps one persistent menu attached to the tray item; rebuilding it
+    // here would orphan the exported DBusMenu actions.
+    if (m_impl->linuxTrayMenu != nullptr) {
+        return m_impl->linuxTrayMenu;
+    }
+#endif
     if (m_impl->menu && m_impl->menu->isPopupVisible())
         return m_impl->menu;
     return m_impl->createMenu();
@@ -978,6 +1075,12 @@ void SystemTrayController::show() {
         return;
     }
     m_impl->updateIcon();
+#ifdef Q_OS_LINUX
+    // QSystemTrayIcon's StatusNotifierItem exports both the icon and the
+    // attached context menu; Plasma draws the menu beside the icon, which is
+    // the only reliable positioning path on Wayland.
+    m_impl->ensureLinuxTrayMenu();
+#endif
     m_impl->trayIcon->show();
 }
 

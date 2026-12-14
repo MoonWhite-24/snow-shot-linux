@@ -8,8 +8,18 @@
 
 #include <cstdint>
 
+#ifdef Q_OS_LINUX
+#include <memory>
+#endif
+
 typedef struct SnowCaptureDesktopSessionImpl SnowCaptureDesktopSession;
 typedef struct SnowCaptureCancellationTokenImpl SnowCaptureCancellationToken;
+
+#ifdef Q_OS_LINUX
+namespace snow_shot::platform::linux {
+class KWinScreenshotBackend;
+}
+#endif
 
 class ScreenshotCaptureCoordinator;
 
@@ -38,6 +48,14 @@ class ScreenshotCaptureWorker final : public QObject {
     quint64 m_layoutRevision = 0;
     std::uint8_t m_sessionBackend = 0;
     QVector<std::uint32_t> m_sessionExcludedWindowIds;
+
+#ifdef Q_OS_LINUX
+    void captureWithKWin(const ScreenshotCaptureRequest& request,
+                         const QPointer<ScreenshotCaptureCoordinator>& coordinator);
+    // Raw pointer keeps the backend type incomplete in this header; deleted in the
+    // out-of-line destructor.
+    snow_shot::platform::linux::KWinScreenshotBackend* m_kwinBackend = nullptr;
+#endif
 };
 
 #endif // SNOW_SHOT_PRESENTATION_SCREENSHOTCAPTUREWORKER_H

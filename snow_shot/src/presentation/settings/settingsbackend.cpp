@@ -685,6 +685,18 @@ QVariant BuiltInSettingsBackend::selectValue(SettingsSelectBinding binding) cons
         return storage::RecordingSettings().screenRecordingClarity();
     case SettingsSelectBinding::ScreenRecordingFrameRate:
         return storage::RecordingSettings().frameRate();
+    case SettingsSelectBinding::ScreenRecordingTarget:
+        return storage::ApplicationStorage::instance()
+            .configuration()
+            .value(QStringLiteral("screen_recording/target"))
+            .toString();
+    case SettingsSelectBinding::ScreenRecordingOutputFormat:
+        return storage::ApplicationStorage::instance()
+            .configuration()
+            .value(QStringLiteral("screen_recording/linux_format"))
+            .toString();
+    case SettingsSelectBinding::RecordingWebcamShape:
+        return storage::RecordingSettings().webcamShape();
     case SettingsSelectBinding::AnimatedImageClarity:
         return storage::RecordingSettings().animatedImageClarity();
     case SettingsSelectBinding::AnimatedImageFrameRate:
@@ -966,6 +978,14 @@ bool BuiltInSettingsBackend::applySelectValue(SettingsSelectBinding binding,
         return storage::RecordingSettings().setScreenRecordingClarity(value.toString());
     case SettingsSelectBinding::ScreenRecordingFrameRate:
         return storage::RecordingSettings().setFrameRate(value.toInt());
+    case SettingsSelectBinding::ScreenRecordingTarget:
+        return storage::ApplicationStorage::instance().configuration().setValue(
+            QStringLiteral("screen_recording/target"), value.toString());
+    case SettingsSelectBinding::ScreenRecordingOutputFormat:
+        return storage::ApplicationStorage::instance().configuration().setValue(
+            QStringLiteral("screen_recording/linux_format"), value.toString());
+    case SettingsSelectBinding::RecordingWebcamShape:
+        return storage::RecordingSettings().setWebcamShape(value.toString());
     case SettingsSelectBinding::AnimatedImageClarity:
         return storage::RecordingSettings().setAnimatedImageClarity(value.toString());
     case SettingsSelectBinding::AnimatedImageFrameRate:
@@ -1121,6 +1141,24 @@ bool BuiltInSettingsBackend::switchValue(SettingsSwitchBinding binding) const {
 #endif
     case SettingsSwitchBinding::SeparateRecordingAudioTracks:
         return storage::RecordingSettings().separateAudioTracks();
+    case SettingsSwitchBinding::RecordingMicrophoneEnabled:
+        return storage::RecordingSettings().microphoneEnabled();
+    case SettingsSwitchBinding::RecordingSystemAudioEnabled:
+        return storage::RecordingSettings().systemAudioEnabled();
+    case SettingsSwitchBinding::RecordingWebcamEnabled:
+        return storage::RecordingSettings().webcamEnabled();
+    case SettingsSwitchBinding::RecordingMouseClicks:
+        return storage::RecordingSettings().recordMouseClicks();
+    case SettingsSwitchBinding::RecordingMouseTrail:
+        return storage::ApplicationStorage::instance()
+                   .configuration()
+                   .value(QStringLiteral("screen_recording/mouse_trail_enabled"))
+                   .toBool() ||
+               storage::RecordingSettings().mouseTrailColor().alpha() > 0;
+    case SettingsSwitchBinding::RecordingMouseHighlight:
+        return storage::RecordingSettings().mouseHighlightEnabled();
+    case SettingsSwitchBinding::RecordingKeyboard:
+        return storage::RecordingSettings().showKeyboard();
     case SettingsSwitchBinding::LoopAnimatedImages:
         return storage::RecordingSettings().loopAnimatedImages();
     case SettingsSwitchBinding::ScreenRecordingCaptureToolbar:
@@ -1511,6 +1549,26 @@ bool BuiltInSettingsBackend::applySwitchValue(SettingsSwitchBinding binding, boo
     if (binding == SettingsSwitchBinding::SeparateRecordingAudioTracks) {
         return storage::RecordingSettings().setSeparateAudioTracks(value);
     }
+    if (binding == SettingsSwitchBinding::RecordingMicrophoneEnabled)
+        return storage::RecordingSettings().setMicrophoneEnabled(value);
+    if (binding == SettingsSwitchBinding::RecordingSystemAudioEnabled)
+        return storage::RecordingSettings().setSystemAudioEnabled(value);
+    if (binding == SettingsSwitchBinding::RecordingWebcamEnabled)
+        return storage::RecordingSettings().setWebcamEnabled(value);
+    if (binding == SettingsSwitchBinding::RecordingMouseClicks)
+        return storage::RecordingSettings().setRecordMouseClicks(value);
+    if (binding == SettingsSwitchBinding::RecordingMouseTrail) {
+        const bool accepted = storage::ApplicationStorage::instance().configuration().setValue(
+            QStringLiteral("screen_recording/mouse_trail_enabled"), value);
+        if (accepted && value && storage::RecordingSettings().mouseTrailColor().alpha() == 0)
+            static_cast<void>(
+                storage::RecordingSettings().setMouseTrailColor(QColor(255, 213, 79, 200)));
+        return accepted;
+    }
+    if (binding == SettingsSwitchBinding::RecordingMouseHighlight)
+        return storage::RecordingSettings().setMouseHighlightEnabled(value);
+    if (binding == SettingsSwitchBinding::RecordingKeyboard)
+        return storage::RecordingSettings().setShowKeyboard(value);
     if (binding == SettingsSwitchBinding::LoopAnimatedImages) {
         return storage::RecordingSettings().setLoopAnimatedImages(value);
     }
@@ -1617,6 +1675,13 @@ bool BuiltInSettingsBackend::applySwitchValue(SettingsSwitchBinding binding, boo
     case SettingsSwitchBinding::OriginalImageTranslation:
     case SettingsSwitchBinding::CopyTranslationResultsAsImage:
     case SettingsSwitchBinding::SeparateRecordingAudioTracks:
+    case SettingsSwitchBinding::RecordingMicrophoneEnabled:
+    case SettingsSwitchBinding::RecordingSystemAudioEnabled:
+    case SettingsSwitchBinding::RecordingWebcamEnabled:
+    case SettingsSwitchBinding::RecordingMouseClicks:
+    case SettingsSwitchBinding::RecordingMouseTrail:
+    case SettingsSwitchBinding::RecordingMouseHighlight:
+    case SettingsSwitchBinding::RecordingKeyboard:
     case SettingsSwitchBinding::LoopAnimatedImages:
     case SettingsSwitchBinding::ScreenRecordingCaptureToolbar:
     case SettingsSwitchBinding::ScreenRecordingAutoHideToolbar:
@@ -1663,6 +1728,8 @@ int BuiltInSettingsBackend::integerValue(SettingsIntegerBinding binding) const {
         return storage::ScreenshotSettings().delaySeconds();
     case SettingsIntegerBinding::ScreenRecordingMouseEffectsFrameRate:
         return storage::RecordingSettings().mouseEffectsFrameRate();
+    case SettingsIntegerBinding::RecordingWebcamSize:
+        return storage::RecordingSettings().webcamSize();
     case SettingsIntegerBinding::TranslationLanguageDetectionConfidenceThreshold:
 #if SNOW_SHOT_ENABLE_TEXT_TRANSLATION
         return m_translationService != nullptr
@@ -1682,6 +1749,10 @@ bool BuiltInSettingsBackend::applyIntegerValue(SettingsIntegerBinding binding, i
     switch (binding) {
     case SettingsIntegerBinding::ScreenRecordingMouseEffectsFrameRate:
         return storage::RecordingSettings().setMouseEffectsFrameRate(value);
+    case SettingsIntegerBinding::RecordingWebcamSize:
+        return storage::RecordingSettings().setWebcamLayout(
+            value, QPoint(storage::RecordingSettings().webcamOffsetLeft(),
+                          storage::RecordingSettings().webcamOffsetBottom()));
     case SettingsIntegerBinding::PinTextMaximumWidth:
     case SettingsIntegerBinding::PinTextFontSize: {
         const auto* field = builtInSettingsRegistry().fieldForInteger(binding);

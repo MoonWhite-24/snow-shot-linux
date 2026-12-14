@@ -6,6 +6,9 @@
 #include "snow_shot/presentation/screenshotpinnedwindow.h"
 #include <qt_windows.h>
 #endif
+#if defined(Q_OS_LINUX)
+#include "snow_shot/platform/linux/kwinwindowstacking.h"
+#endif
 #include <QCursor>
 #include <QGuiApplication>
 #include <QPlatformSurfaceEvent>
@@ -217,6 +220,17 @@ class QtPinnedWindowPlatform final : public PinnedWindowPlatform {
                                     placement.windowSize.height(), scale));
         }
         m_window->setGeometry(QRect(target.topLeft().toPoint(), logicalSize));
+#if defined(Q_OS_LINUX)
+        // Wayland ignores client-side positioning, so the initial placement is
+        // handed to the compositor through the pinned-window KWin script. Only
+        // the pre-show placement is forwarded; later geometry transactions can
+        // be reactions to a user drag and must not snap the window back.
+        if (!m_window->isVisible() &&
+            QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
+            snow_shot::platform::linux::applyWindowPosition(m_window,
+                                                            target.topLeft().toPoint());
+        }
+#endif
         return true;
     }
     std::optional<PinnedPlacement> placement() const override {

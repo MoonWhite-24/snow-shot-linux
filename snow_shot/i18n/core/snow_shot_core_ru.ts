@@ -939,6 +939,10 @@ so every moment on screen can be expressed clearly and shared easily</source>
             <translation>Новая группа</translation>
         </message>
         <message>
+            <source>Trim recording…</source>
+            <translation>Обрезать запись…</translation>
+        </message>
+        <message>
             <source>Window group: %1</source>
             <translation>Группа окон: %1</translation>
         </message>
@@ -999,6 +1003,10 @@ so every moment on screen can be expressed clearly and shared easily</source>
         <message>
             <source>The selected file path is invalid</source>
             <translation>Путь к выбранному файлу недопустим</translation>
+        </message>
+        <message>
+            <source>Unable to create the recording directory</source>
+            <translation>Не удалось создать каталог записи</translation>
         </message>
         <message>
             <source>Your settings could not be saved. Please retry before updating</source>

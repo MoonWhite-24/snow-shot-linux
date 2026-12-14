@@ -240,6 +240,7 @@ class CatalogTranslator final : public QTranslator {
         }
         return {};
     }
+    bool isEmpty() const override { return false; }
 };
 
 void ocrHighlightingCatalog() {
@@ -664,6 +665,9 @@ void builtInCatalogIsCompleteAndValid() {
             "the selection grid must expose a color picker with opacity");
 #ifdef Q_OS_MACOS
     require(catalog.pages().size() == 19, "macOS includes Account and App Permissions");
+#elif defined(Q_OS_LINUX)
+    require(catalog.pages().size() == 18,
+            "Linux includes the filtered screen-recording page");
 #else
     require(catalog.pages().size() == 18, "other platforms include Account and pin management");
 #endif
@@ -856,12 +860,26 @@ void builtInCatalogIsCompleteAndValid() {
 #ifdef Q_OS_MACOS
     const auto& expectedPlatformItems = macOnlyItems;
     const auto& excludedPlatformItems = windowsOnlyItems;
+#elif defined(Q_OS_LINUX)
+    // The Linux port hides capture-API, shell-menu and elevation controls that
+    // depend on Windows-only backends.
+    const QSet<QString> linuxExpectedPlatformItems{};
+    QSet<QString> linuxExcludedPlatformItems = macOnlyItems;
+    linuxExcludedPlatformItems.unite(windowsOnlyItems);
+    const auto& expectedPlatformItems = linuxExpectedPlatformItems;
+    const auto& excludedPlatformItems = linuxExcludedPlatformItems;
 #else
     const auto& expectedPlatformItems = windowsOnlyItems;
     const auto& excludedPlatformItems = macOnlyItems;
 #endif
-    for (const auto& id : expectedPlatformItems)
-        require(itemIds.remove(id), "catalog must contain each platform-specific setting");
+    QStringList missingPlatformItems;
+    for (const auto& id : expectedPlatformItems) {
+        if (!itemIds.remove(id))
+            missingPlatformItems.append(id);
+    }
+    const QByteArray missingPlatformText =
+        missingPlatformItems.join(QStringLiteral(", ")).toUtf8();
+    require(missingPlatformItems.isEmpty(), missingPlatformText.constData());
     for (const auto& id : excludedPlatformItems)
         require(!itemIds.contains(id), "catalog must omit settings exclusive to another platform");
 #if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
@@ -953,8 +971,8 @@ void builtInCatalogIsCompleteAndValid() {
     const auto* apiMode =
         catalog.item({QStringLiteral("screenshots"), QStringLiteral("capture-compatibility"),
                       QStringLiteral("screenshot.api-mode")});
-#ifdef Q_OS_MACOS
-    require(apiMode == nullptr, "macOS must omit Windows-only capture backends");
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    require(apiMode == nullptr, "non-Windows platforms omit Windows-only capture backends");
 #else
     require(apiMode != nullptr &&
                 apiMode->title.translated() == QStringLiteral("Screenshot capture API") &&
@@ -966,8 +984,9 @@ void builtInCatalogIsCompleteAndValid() {
     const auto* windowElementApi =
         catalog.item({QStringLiteral("screenshots"), QStringLiteral("capture-compatibility"),
                       QStringLiteral("screenshot.window-element-api")});
-#ifdef Q_OS_MACOS
-    require(windowElementApi == nullptr, "macOS must omit the Windows-only element API setting");
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    require(windowElementApi == nullptr,
+            "non-Windows platforms omit the Windows-only element API setting");
 #else
     const auto* windowElementSelect =
         windowElementApi != nullptr
@@ -990,8 +1009,9 @@ void builtInCatalogIsCompleteAndValid() {
     const auto* colorRestoration =
         catalog.item({QStringLiteral("screenshots"), QStringLiteral("capture-compatibility"),
                       QStringLiteral("screenshot.restore-original-screen-colors")});
-#ifdef Q_OS_MACOS
-    require(colorRestoration == nullptr, "macOS must omit Windows color restoration");
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    require(colorRestoration == nullptr,
+            "non-Windows platforms omit Windows color restoration");
 #else
     require(colorRestoration != nullptr &&
                 colorRestoration->configurationKey ==
@@ -1037,6 +1057,7 @@ void builtInCatalogIsCompleteAndValid() {
                     .toBool(),
             "scrolling screenshot UI capture must be the enabled final switch in system Screenshot "
             "settings");
+#ifndef Q_OS_LINUX
     const auto* recordingToolbarCapture = catalog.item(
         {QStringLiteral("screen-recording"), QStringLiteral("screen-recording-capture"),
          QStringLiteral("screen-recording.capture-toolbar")});
@@ -1117,6 +1138,7 @@ void builtInCatalogIsCompleteAndValid() {
                 std::next(frameRate) != recordingSection->items.cend() &&
                 std::next(frameRate)->id == QStringLiteral("screen-recording.loop-animated-images"),
             "loop switch must immediately follow animated image frame rate");
+#endif
     const auto* functionPage = catalog.page(QStringLiteral("screenshots"));
     const auto* shutterSound =
         catalog.item({QStringLiteral("screenshots"), QStringLiteral("screenshot-settings"),
@@ -1189,7 +1211,7 @@ void builtInCatalogIsCompleteAndValid() {
         QStringLiteral("drawing-settings"),
         QStringLiteral("drawing"),
         QStringLiteral("screenshot-capture"),
-#ifndef Q_OS_MACOS
+#if defined(Q_OS_WIN)
         QStringLiteral("capture-compatibility"),
 #endif
     };
@@ -1276,6 +1298,7 @@ void builtInCatalogIsCompleteAndValid() {
                 layoutOptions[1].value == QStringLiteral("original") &&
                 layoutOptions[1].label.translated() == QStringLiteral("Original"),
             "layout processing must expose Smart Merge and Original");
+#ifndef Q_OS_LINUX
     const auto* encodingPreset =
         catalog.item({QStringLiteral("screen-recording"), QStringLiteral("encoding"),
                       QStringLiteral("screen-recording.encoding-preset")});
@@ -1327,6 +1350,7 @@ void builtInCatalogIsCompleteAndValid() {
                 encodingPresetOptions.at(4).label.translated() ==
                     QStringLiteral("Maximum compression"),
             "encoding preset labels must be localized independently of their persisted values");
+#endif
     require(
         catalog.item({QStringLiteral("pinned-windows"), QStringLiteral("pin-to-screen-settings"),
                       QStringLiteral("pin-to-screen.mouse-wheel-zoom-mode")}) != nullptr &&
@@ -1715,31 +1739,38 @@ void builtInCatalogIsCompleteAndValid() {
                 settingsGroup->pages.at(2).pageId == QStringLiteral("general-appearance") &&
                 settingsGroup->pages.at(3).pageId == QStringLiteral("screenshots"),
             "Account follows General, with Appearance and Screenshots after it");
+    QStringList expectedSettingsOrder{
+        QStringLiteral("general"),
+        QStringLiteral("account"),
+        QStringLiteral("general-appearance"),
+        QStringLiteral("screenshots"),
+        QStringLiteral("pinned-windows"),
+        QStringLiteral("screen-recording"),
+        QStringLiteral("text-recognition-translation"),
+        QStringLiteral("shortcuts-mouse"),
+        QStringLiteral("mouse-operations"),
+        QStringLiteral("desktop-tools"),
+        QStringLiteral("files-history"),
+        QStringLiteral("connections-services"),
+    };
 #ifdef Q_OS_MACOS
-    constexpr int expectedSettingsPages = 13;
-    require(settingsGroup->pages.constLast().pageId == QStringLiteral("app-permissions"),
-            "macOS App Permissions follows System settings");
-#else
-    constexpr int expectedSettingsPages = 12;
+    expectedSettingsOrder.append(QStringLiteral("app-permissions"));
 #endif
+    QStringList actualSettingsOrder;
+    for (const auto& page : settingsGroup->pages)
+        actualSettingsOrder.append(page.pageId);
     require(settingsGroup->title.translated() == QStringLiteral("Settings") &&
-                settingsGroup->pages.size() == expectedSettingsPages &&
-                settingsGroup->pages.at(4).pageId == QStringLiteral("pinned-windows") &&
-                settingsGroup->pages.at(5).pageId == QStringLiteral("screen-recording") &&
-                settingsGroup->pages.at(6).pageId ==
-                    QStringLiteral("text-recognition-translation") &&
-                settingsGroup->pages.at(7).pageId == QStringLiteral("shortcuts-mouse") &&
-                settingsGroup->pages.at(8).pageId == QStringLiteral("mouse-operations") &&
-                settingsGroup->pages.at(9).pageId == QStringLiteral("desktop-tools") &&
-                settingsGroup->pages.at(10).pageId == QStringLiteral("files-history") &&
-                settingsGroup->pages.at(11).pageId == QStringLiteral("connections-services"),
+                actualSettingsOrder == expectedSettingsOrder,
             "Settings navigation must group feature controls and shared preferences predictably");
+    const qsizetype shortcutsIndex =
+        expectedSettingsOrder.indexOf(QStringLiteral("shortcuts-mouse"));
     const auto* applicationShortcutsPage = catalog.page(QStringLiteral("shortcuts-mouse"));
     require(applicationShortcutsPage != nullptr &&
                 applicationShortcutsPage->route == QStringLiteral("/settings/shortcuts-mouse") &&
                 applicationShortcutsPage->title.translated() ==
                     QStringLiteral("Application shortcuts") &&
-                settingsGroup->pages.at(7).id == QStringLiteral("nav.shortcuts-mouse"),
+                settingsGroup->pages.at(shortcutsIndex).id ==
+                    QStringLiteral("nav.shortcuts-mouse"),
             "Application shortcuts must expose the renamed title, route, and navigation");
     const auto* drawingShortcuts =
         catalog.section(QStringLiteral("shortcuts-mouse"), QStringLiteral("drawing-shortcuts"));
@@ -2181,9 +2212,9 @@ void builtInCatalogIsCompleteAndValid() {
                 screenshotToolbarField->reset == actionToolbarSection->reset,
             "screenshot action toolbar reset belongs only to its own category");
 
+#ifndef Q_OS_LINUX
     const auto* recordingToolbarSection = catalog.section(
-        QStringLiteral("screen-recording"), QStringLiteral("screen-recording-action-toolbar"));
-    const auto* recordingToolbarEditor = catalog.item(
+        QStringLiteral("screen-recording"), QStringLiteral("screen-recording-action-toolbar"));    const auto* recordingToolbarEditor = catalog.item(
         {QStringLiteral("screen-recording"), QStringLiteral("screen-recording-action-toolbar"),
          QStringLiteral("interface.screen-recording.recording-toolbar-editor")});
     const auto* recordingPage = catalog.page(QStringLiteral("screen-recording"));
@@ -2295,6 +2326,7 @@ void builtInCatalogIsCompleteAndValid() {
             std::get<settings::SettingsSwitchDefinition>(recordingPrompts->definition->payload)
                     .binding == settings::SettingsSwitchBinding::ScreenRecordingShowStatusPrompts,
         "recording status prompts must be a default-on Interaction switch");
+#endif
 
     const auto* selectionBorderColor =
         catalog.item({QStringLiteral("screenshots"), QStringLiteral("interface-screenshot"),
@@ -2413,9 +2445,9 @@ void builtInCatalogIsCompleteAndValid() {
                 settings::SettingsSwitchBinding::PinShowBorderByDefault &&
             std::get<settings::SettingsSwitchDefinition>(shadowDefault->payload).binding ==
                 settings::SettingsSwitchBinding::PinShowShadowByDefault &&
-            storage::ConfigurationSchema::defaultValue(borderDefault->configurationKey) == true &&
+            storage::ConfigurationSchema::defaultValue(borderDefault->configurationKey) == false &&
             storage::ConfigurationSchema::defaultValue(shadowDefault->configurationKey) == false,
-        "new pin appearance defaults must expose an enabled border and disabled shadow");
+        "pin appearance defaults must expose a disabled border and disabled shadow");
     struct ShadowColorFixture {
         const char* id;
         const char* key;
@@ -2706,6 +2738,8 @@ void globalShortcutActionsHaveStableContracts() {
     const settings::SettingsCatalog& catalog = settings::builtInSettingsRegistry().catalog();
     QSet<Action> actions;
     for (const ShortcutExpectation& expectation : expectations) {
+        if (!snow_shot::presentation::globalActionSupportedInBuild(expectation.action))
+            continue;
         const settings::SettingsLocation location{QStringLiteral("global-hotkeys"),
                                                   QString::fromLatin1(expectation.sectionId),
                                                   QString::fromLatin1(expectation.itemId)};
@@ -2735,9 +2769,13 @@ void globalShortcutActionsHaveStableContracts() {
         }
     }
 
-    require(actions.size() == expectations.size() &&
+    const qsizetype supportedExpectations =
+        std::count_if(expectations.cbegin(), expectations.cend(), [](const auto& expectation) {
+            return snow_shot::presentation::globalActionSupportedInBuild(expectation.action);
+        });
+    require(actions.size() == supportedExpectations &&
                 expectations.size() == 33 + WINDOW_TOPMOST_ACTION_COUNT,
-            "the global-hotkeys catalog must expose all shortcut actions exactly once");
+            "the global-hotkeys catalog must expose every supported shortcut action exactly once");
     const auto* stitch = catalog.itemForShortcut(Action::StitchSelectedImages);
     const auto* stitchSchema = storage::ConfigurationSchema::entry(
         QStringLiteral("global_shortcuts/stitch_selected_images"));
@@ -3006,17 +3044,28 @@ void globalShortcutActionsHaveStableContracts() {
             : nullptr;
     const auto* screenshotSection =
         catalog.section(QStringLiteral("global-hotkeys"), QStringLiteral("screenshot"));
-    require(screenshotSection != nullptr && screenshotSection->items.size() >= 11 &&
+    require(screenshotSection != nullptr && screenshotSection->items.size() >= 10 &&
                 screenshotSection->items.at(6).id == QStringLiteral("quick.screenshot-scrolling") &&
                 screenshotSection->items.at(7).id == QStringLiteral("quick.screenshot-copy") &&
                 screenshotSection->items.at(8).id == QStringLiteral("quick.screenshot-save") &&
                 screenshotSection->items.at(9).id ==
-                    QStringLiteral("quick.screenshot-quick-save") &&
+                    QStringLiteral("quick.screenshot-quick-save"),
+            "the screenshot shortcut section keeps its canonical order");
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    require(screenshotSection->items.size() > 10 &&
                 screenshotSection->items.at(10).id ==
                     QStringLiteral("quick.screenshot-pin-window-to-screen") &&
                 screenshotSection->items.at(10).title.translated() ==
                     QStringLiteral("Pin window to screen"),
             "Pin window to screen must immediately follow Quick save");
+#else
+    require(std::none_of(screenshotSection->items.cbegin(), screenshotSection->items.cend(),
+                         [](const auto& item) {
+                             return item.id ==
+                                 QStringLiteral("quick.screenshot-pin-window-to-screen");
+                         }),
+            "the Linux port omits pinning the window under the cursor");
+#endif
     const auto* scrolling = catalog.itemForShortcut(Action::ScreenshotScrolling);
     const auto* scrollingSchema = storage::ConfigurationSchema::entry(scrolling->configurationKey);
     const auto& scrollingShortcut =
@@ -3065,6 +3114,46 @@ void globalShortcutActionsHaveStableContracts() {
                     QStringLiteral("Screen recording") &&
                 recordingSection->items.size() == 3,
             "Screen recording must expose exactly its three quick actions");
+#ifdef Q_OS_LINUX
+    const auto* linuxRecordingPage = catalog.page(QStringLiteral("screen-recording"));
+    require(linuxRecordingPage != nullptr && linuxRecordingPage->sections.size() == 1 &&
+                linuxRecordingPage->sections.at(0).id ==
+                    QStringLiteral("screen-recording-settings") &&
+                linuxRecordingPage->sections.at(0).items.size() == 16 &&
+                linuxRecordingPage->sections.at(0).items.at(0).id ==
+                    QStringLiteral("screen-recording.clarity") &&
+                linuxRecordingPage->sections.at(0).items.at(1).id ==
+                    QStringLiteral("screen-recording.frame-rate") &&
+                linuxRecordingPage->sections.at(0).items.at(2).id ==
+                    QStringLiteral("screen-recording.target") &&
+                linuxRecordingPage->sections.at(0).items.at(3).id ==
+                    QStringLiteral("screen-recording.output-format") &&
+                linuxRecordingPage->sections.at(0).items.at(4).id ==
+                    QStringLiteral("screen-recording.video-quality") &&
+                linuxRecordingPage->sections.at(0).items.at(5).id ==
+                    QStringLiteral("screen-recording.system-audio") &&
+                linuxRecordingPage->sections.at(0).items.at(6).id ==
+                    QStringLiteral("screen-recording.microphone") &&
+                linuxRecordingPage->sections.at(0).items.at(7).id ==
+                    QStringLiteral("screen-recording.webcam") &&
+                linuxRecordingPage->sections.at(0).items.at(8).id ==
+                    QStringLiteral("screen-recording.webcam-size") &&
+                linuxRecordingPage->sections.at(0).items.at(9).id ==
+                    QStringLiteral("screen-recording.webcam-shape") &&
+                linuxRecordingPage->sections.at(0).items.at(10).id ==
+                    QStringLiteral("screen-recording.mouse-clicks") &&
+                linuxRecordingPage->sections.at(0).items.at(11).id ==
+                    QStringLiteral("screen-recording.mouse-trail") &&
+                linuxRecordingPage->sections.at(0).items.at(12).id ==
+                    QStringLiteral("screen-recording.mouse-highlight") &&
+                linuxRecordingPage->sections.at(0).items.at(13).id ==
+                    QStringLiteral("screen-recording.keyboard") &&
+                linuxRecordingPage->sections.at(0).items.at(14).id ==
+                    QStringLiteral("screen-recording.audio-quality") &&
+                linuxRecordingPage->sections.at(0).items.at(15).id ==
+                    QStringLiteral("screen-recording.separate-audio-tracks"),
+            "the Linux recording page exposes target, format, audio, webcam and input effects");
+#endif
 
     const auto* screenRecord =
         catalog.item({QStringLiteral("global-hotkeys"), QStringLiteral("screen-recording"),
@@ -3520,8 +3609,9 @@ void searchIndexIsGeneratedAndRanked() {
                         }),
             "select option labels must be indexed");
     const auto windowElementApi = index.search(QStringLiteral("UIA"));
-#ifdef Q_OS_MACOS
-    require(windowElementApi.isEmpty(), "macOS search must omit Windows-only backend choices");
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    require(windowElementApi.isEmpty(),
+            "non-Windows search must omit Windows-only backend choices");
 #else
     require(!windowElementApi.isEmpty() && windowElementApi.constFirst().location.itemId ==
                                                QStringLiteral("screenshot.window-element-api"),
@@ -3562,6 +3652,7 @@ void searchIndexIsGeneratedAndRanked() {
                 screenshotToolbar.constFirst().location.itemId ==
                     QStringLiteral("interface.screenshot.screenshot-toolbar-editor"),
             "screenshot toolbar customization terminology must be indexed");
+#ifndef Q_OS_LINUX
     const auto recordingToolbar = index.search(QStringLiteral("custom recording toolbar"));
     require(!recordingToolbar.isEmpty() &&
                 recordingToolbar.constFirst().location.pageId ==
@@ -3571,6 +3662,8 @@ void searchIndexIsGeneratedAndRanked() {
                 recordingToolbar.constFirst().location.itemId ==
                     QStringLiteral("interface.screen-recording.recording-toolbar-editor"),
             "recording toolbar customization must find its dedicated category");
+#endif
+#ifndef Q_OS_LINUX
     for (const auto& query :
          {QStringLiteral("auto-hide toolbar"), QStringLiteral("hover edge control")}) {
         const auto autoHide = index.search(query);
@@ -3582,6 +3675,7 @@ void searchIndexIsGeneratedAndRanked() {
                         QStringLiteral("screen-recording.auto-hide-toolbar"),
                 "toolbar auto-hide and hover-reveal guidance must be searchable");
     }
+#endif
 
     index.setRuntimeValues({7});
     const auto delayedScreenshot = index.search(QStringLiteral("run after 7 seconds"));
@@ -4084,13 +4178,16 @@ void featureNavigationAndSearchAreConsistent() {
         const char* item;
         const char* page;
     };
-    for (const auto& expected :
-         {Destination{"Mouse pointer", "screenshot.capture-cursor", "screenshots"},
-          Destination{"Screenshot folder", "screenshot-output.image-save-directory",
-                      "files-history"},
-          Destination{"Autostart", "system.auto-start-at-boot", "general"},
-          Destination{"GIF frame rate", "screen-recording.animated-image-frame-rate",
-                      "screen-recording"}}) {
+    const QVector<Destination> destinations{
+        Destination{"Mouse pointer", "screenshot.capture-cursor", "screenshots"},
+        Destination{"Screenshot folder", "screenshot-output.image-save-directory", "files-history"},
+        Destination{"Autostart", "system.auto-start-at-boot", "general"},
+#ifndef Q_OS_LINUX
+        Destination{"GIF frame rate", "screen-recording.animated-image-frame-rate",
+                    "screen-recording"},
+#endif
+    };
+    for (const auto& expected : destinations) {
         const auto hits = search.search(QString::fromLatin1(expected.query));
         require(!hits.isEmpty() &&
                     hits.first().location.itemId == QString::fromLatin1(expected.item) &&
@@ -4505,6 +4602,12 @@ int main(int argc, char** argv) {
                 adminCatalog.item({QStringLiteral("general"), QStringLiteral("system-general"),
                                    QStringLiteral("system.restart-as-administrator")}) == nullptr,
             "macOS must omit Windows-only administrator controls");
+#elif defined(Q_OS_LINUX)
+    require(adminCatalog.item({QStringLiteral("general"), QStringLiteral("system-general"),
+                               QStringLiteral("system.launch-as-administrator")}) == nullptr &&
+                adminCatalog.item({QStringLiteral("general"), QStringLiteral("system-general"),
+                                   QStringLiteral("system.restart-as-administrator")}) == nullptr,
+            "Linux must omit Windows-only administrator controls");
 #else
     bool foundAdministratorControls = false;
     for (const auto& page : adminCatalog.pages()) {

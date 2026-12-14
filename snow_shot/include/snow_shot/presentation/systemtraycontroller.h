@@ -76,6 +76,7 @@ class SystemTrayController final : public QObject {
     void openFunctionSettingsRequested();
     void openAboutRequested();
     void openRecordingFileRequested(const QString& path);
+    void trimRecordingRequested();
     void quickActionRequested(snow_shot::presentation::GlobalShortcutAction action);
     void exitRequested();
 

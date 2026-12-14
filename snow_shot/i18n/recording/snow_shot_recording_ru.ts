@@ -396,4 +396,176 @@ Keep this folder to recover the recording</source>
             <translation>Показать панель записи</translation>
         </message>
     </context>
+    <context>
+        <name>snow_shot::presentation::recording::LinuxScreenRecorder</name>
+        <message>
+            <source>Audio recording needs an enabled microphone or system audio source</source>
+            <translation>Для записи звука включите микрофон или источник системного звука</translation>
+        </message>
+        <message>
+            <source>No frames were captured</source>
+            <translation>Не удалось захватить ни одного кадра</translation>
+        </message>
+        <message>
+            <source>No screen is available for recording</source>
+            <translation>Нет экрана, доступного для записи</translation>
+        </message>
+        <message>
+            <source>Recording failed: %1</source>
+            <translation>Ошибка записи: %1</translation>
+        </message>
+        <message>
+            <source>Screen capture failed</source>
+            <translation>Не удалось захватить экран</translation>
+        </message>
+        <message>
+            <source>Screen capture failed: %1</source>
+            <translation>Не удалось захватить экран: %1</translation>
+        </message>
+        <message>
+            <source>Screen capture is unavailable. Make sure xdg-desktop-portal is installed and running.</source>
+            <translation>Захват экрана недоступен. Убедитесь, что xdg-desktop-portal установлен и запущен.</translation>
+        </message>
+    </context>
+    <context>
+        <name>snow_shot::presentation::recording::RecordingTrimDialog</name>
+        <message>
+            <source> s</source>
+            <translation> с</translation>
+        </message>
+        <message>
+            <source>Balanced</source>
+            <translation>Сбалансированно</translation>
+        </message>
+        <message>
+            <source>Browse…</source>
+            <translation>Обзор…</translation>
+        </message>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
+        <message>
+            <source>Cancel export</source>
+            <translation>Отменить экспорт</translation>
+        </message>
+        <message>
+            <source>Canceling…</source>
+            <translation>Отмена…</translation>
+        </message>
+        <message>
+            <source>Choose a recording to trim</source>
+            <translation>Выберите запись для обрезки</translation>
+        </message>
+        <message>
+            <source>Choose an output file</source>
+            <translation>Выберите выходной файл</translation>
+        </message>
+        <message>
+            <source>Close</source>
+            <translation>Закрыть</translation>
+        </message>
+        <message>
+            <source>Copy path</source>
+            <translation>Копировать путь</translation>
+        </message>
+        <message>
+            <source>End</source>
+            <translation>Конец</translation>
+        </message>
+        <message>
+            <source>Export</source>
+            <translation>Экспорт</translation>
+        </message>
+        <message>
+            <source>Export complete: %1</source>
+            <translation>Экспорт завершён: %1</translation>
+        </message>
+        <message>
+            <source>Export failed: %1</source>
+            <translation>Ошибка экспорта: %1</translation>
+        </message>
+        <message>
+            <source>Export preset</source>
+            <translation>Профиль экспорта</translation>
+        </message>
+        <message>
+            <source>Export trimmed recording</source>
+            <translation>Экспорт обрезанной записи</translation>
+        </message>
+        <message>
+            <source>Exporting…</source>
+            <translation>Экспорт…</translation>
+        </message>
+        <message>
+            <source>Fast (larger file)</source>
+            <translation>Быстро (больший файл)</translation>
+        </message>
+        <message>
+            <source>Format</source>
+            <translation>Формат</translation>
+        </message>
+        <message>
+            <source>M4A audio (*.m4a)</source>
+            <translation>Аудио M4A (*.m4a)</translation>
+        </message>
+        <message>
+            <source>M4A audio only</source>
+            <translation>Только аудио M4A</translation>
+        </message>
+        <message>
+            <source>MP4 video</source>
+            <translation>Видео MP4</translation>
+        </message>
+        <message>
+            <source>MP4 video (*.mp4)</source>
+            <translation>Видео MP4 (*.mp4)</translation>
+        </message>
+        <message>
+            <source>Open folder</source>
+            <translation>Открыть папку</translation>
+        </message>
+        <message>
+            <source>Output file</source>
+            <translation>Выходной файл</translation>
+        </message>
+        <message>
+            <source>Range</source>
+            <translation>Диапазон</translation>
+        </message>
+        <message>
+            <source>Recordings (*.mp4 *.m4a *.mov)</source>
+            <translation>Записи (*.mp4 *.m4a *.mov)</translation>
+        </message>
+        <message>
+            <source>Replace the existing file?
+%1</source>
+            <translation>Заменить существующий файл?
+%1</translation>
+        </message>
+        <message>
+            <source>Small file (slow)</source>
+            <translation>Малый файл (медленно)</translation>
+        </message>
+        <message>
+            <source>Source recording</source>
+            <translation>Исходная запись</translation>
+        </message>
+        <message>
+            <source>Start</source>
+            <translation>Начало</translation>
+        </message>
+        <message>
+            <source>The selected range is invalid</source>
+            <translation>Выбран недопустимый диапазон</translation>
+        </message>
+        <message>
+            <source>Trim recording</source>
+            <translation>Обрезать запись</translation>
+        </message>
+        <message>
+            <source>Unable to read this recording</source>
+            <translation>Не удалось прочитать запись</translation>
+        </message>
+    </context>
 </TS>

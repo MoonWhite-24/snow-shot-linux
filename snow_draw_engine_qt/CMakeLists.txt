@@ -62,6 +62,8 @@ add_library(snow_canvas_image STATIC
     include/snow_draw_engine_qt/snow_canvas_image.h)
 target_include_directories(snow_canvas_image PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
 target_link_libraries(snow_canvas_image PUBLIC Qt6::Gui $<BUILD_INTERFACE:snow_pixel_buffer>)
+# Linked into the dlopen'ed QR module as well as the application.
+set_target_properties(snow_canvas_image PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
 qt_add_library(snow_draw_engine_qt_canvas STATIC
     ${SNOW_CANVAS_QT_SOURCES}
@@ -291,6 +293,7 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_BENCHMARKS)
 endif()
 
 if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
+    snow_shot_offscreen_qpa_environment(_snow_draw_engine_test_environment)
     enable_testing()
     add_executable(snow-canvas-abi-layout-tests tests/snow_canvas_abi_layout_tests.cpp)
     target_include_directories(snow-canvas-abi-layout-tests PRIVATE
@@ -513,7 +516,7 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
         snow-canvas-watermark-tests
         snow-canvas-text-wrap-tests PROPERTIES
         ENVIRONMENT
-            "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>"
+            ${_snow_draw_engine_test_environment}
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
@@ -788,7 +791,7 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
     else()
         set_tests_properties(snow-canvas-custom-renderer-tests PROPERTIES
             ENVIRONMENT
-                "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>"
+                ${_snow_draw_engine_test_environment}
             ENVIRONMENT_MODIFICATION
                 "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
         )
@@ -869,7 +872,7 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
     snow_shot_import_offscreen_platform(snow-canvas-reference-scene-tests)
     add_test(NAME snow-canvas-reference-scene-tests COMMAND snow-canvas-reference-scene-tests)
     set_tests_properties(snow-canvas-reference-scene-tests PROPERTIES
-        ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>"
+        ENVIRONMENT ${_snow_draw_engine_test_environment}
         ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
 
@@ -918,7 +921,7 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
         snow-canvas-sparse-filter-damage-tests snow-canvas-serial-number-font-tests
         snow-canvas-rectangle-filter-outline-tests PROPERTIES
         ENVIRONMENT
-            "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>"
+            ${_snow_draw_engine_test_environment}
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )
@@ -942,7 +945,7 @@ if(SNOW_DRAW_ENGINE_QT_BUILD_TESTS)
     )
     set_tests_properties(snow-canvas-spotlight-render-tests PROPERTIES
         ENVIRONMENT
-            "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>"
+            ${_snow_draw_engine_test_environment}
         ENVIRONMENT_MODIFICATION
             "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
     )

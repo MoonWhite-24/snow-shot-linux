@@ -8,10 +8,13 @@
 
 namespace snow_shot::storage {
 enum class PinnedGeometryUnits { LogicalPixels, PhysicalPixels };
-#if defined(Q_OS_MACOS)
-inline constexpr auto kPinnedGeometryUnits = PinnedGeometryUnits::LogicalPixels;
-#else
+// Windows pins address physical client pixels through USER32. Every other
+// platform uses Qt logical window geometry (macOS points; X11/Wayland widgets),
+// so placements there are expressed in logical units.
+#if defined(Q_OS_WIN)
 inline constexpr auto kPinnedGeometryUnits = PinnedGeometryUnits::PhysicalPixels;
+#else
+inline constexpr auto kPinnedGeometryUnits = PinnedGeometryUnits::LogicalPixels;
 #endif
 inline qreal pinnedGeometryScale(qreal backingScale,
                                  PinnedGeometryUnits units = kPinnedGeometryUnits) {

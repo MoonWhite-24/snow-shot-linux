@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
+#include "../qtcompat.h"
 #include "snow_shot/storage/screenshotexportvariables.h"
 #include "snow_shot/storage/exportfilename.h"
 #include "snow_shot/storage/timevariables.h"
@@ -72,7 +73,7 @@ QString expand(const QString& input, const QDateTime& timestamp,
     qsizetype position = 0;
     while (matches.hasNext()) {
         const auto match = matches.next();
-        result += QStringView(text).mid(position, match.capturedStart() - position);
+        result += snow_qt_compat::viewToString(QStringView(text).mid(position, match.capturedStart() - position));
         position = match.capturedEnd();
         const auto token = match.capturedView(1);
         if (token == u"AN")
@@ -98,7 +99,7 @@ QString expand(const QString& input, const QDateTime& timestamp,
         } else
             result += formatTimeVariable(token.toString(), timestamp);
     }
-    result += QStringView(text).mid(position);
+    result += snow_qt_compat::viewToString(QStringView(text).mid(position));
     return boundPathComponents(std::move(result));
 }
 } // namespace

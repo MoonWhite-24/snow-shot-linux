@@ -15,6 +15,7 @@
 class QEvent;
 class QHideEvent;
 class QLineEdit;
+class QMoveEvent;
 class QPaintEvent;
 class QScreen;
 class QShowEvent;
@@ -96,6 +97,7 @@ class ScreenshotFloatingToolPaletteWindow : public QWidget {
     void hideEvent(QHideEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void moveEvent(QMoveEvent* event) override;
     void wheelEvent(QWheelEvent* event) override;
 
     void beginKeyboardFocusInteraction(QWidget* editor);
@@ -106,6 +108,8 @@ class ScreenshotFloatingToolPaletteWindow : public QWidget {
     static void applyTransientOwnerWindow(QWidget* window, QWidget* owner);
 
   private:
+    void configureLayerShell();
+    void updateLayerShellMargins();
     void updatePaletteGeometryForVisibleContent();
     void refreshPaletteWindow(bool forceRepaint = false);
     bool handleNativeHitTest(void* message, qintptr* result) const;
@@ -162,6 +166,7 @@ class ScreenshotFloatingToolPaletteWindow : public QWidget {
     // at the frame's top edge for the normal arrangement and at its bottom
     // edge when the secondary row is above the main toolbar.
     bool m_styleToolbarAboveMain = false;
+    bool m_layerShellConfigured = false;
     qreal m_lastAppliedWindowDevicePixelRatio = 0.0;
     QSize m_lastAppliedWindowSize;
     QPoint m_lastAppliedContentOffset;

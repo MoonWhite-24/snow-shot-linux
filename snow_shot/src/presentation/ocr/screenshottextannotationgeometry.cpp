@@ -1,3 +1,4 @@
+#include "../../qtcompat.h"
 #include "snow_shot/presentation/screenshottextannotationgeometry.h"
 #include "snow_shot/presentation/screenshotocrpresentation.h"
 #include "snow_shot/presentation/screenshotocrtextlayout.h"
@@ -16,7 +17,7 @@
 QByteArray screenshotOcrTextAnnotationFingerprint(const ScreenshotOcrPresentation& presentation) {
     QByteArray bytes;
     QDataStream stream(&bytes, QIODevice::WriteOnly);
-    stream.setVersion(QDataStream::Qt_6_11);
+    stream.setVersion(snow_qt_compat::kStreamVersion);
     stream << quint8(1) << presentation.selection << quint64(presentation.lines.size());
     for (const auto& line : presentation.lines)
         stream << line.text << quint8(line.direction) << line.quad << line.sourceLineQuads
@@ -27,7 +28,7 @@ QByteArray screenshotOcrTextAnnotationFingerprint(const ScreenshotOcrPresentatio
 QByteArray screenshotFormattedTextAnnotationFingerprint(QTextDocument& document) {
     QByteArray bytes;
     QDataStream stream(&bytes, QIODevice::WriteOnly);
-    stream.setVersion(QDataStream::Qt_6_11);
+    stream.setVersion(snow_qt_compat::kStreamVersion);
     stream << quint8(1) << document.toHtml() << document.defaultFont() << document.textWidth();
     return QCryptographicHash::hash(bytes, QCryptographicHash::Sha256);
 }

@@ -4,7 +4,6 @@
 #include "snow_shot/presentation/mouseoperationinput.h"
 #include "snow_shot/presentation/screenshotscrollingtypes.h"
 
-
 #include <QColor>
 #include <QJsonObject>
 #include <QPointer>
@@ -170,8 +169,10 @@ class ScreenshotOverlayWindow final : public QWidget {
     bool nativeEvent(const QByteArray& eventType, void* message, qintptr* result) override;
     void paintEvent(QPaintEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
+    void showEvent(QShowEvent* event) override;
 
   private:
+    void configureLayerShell();
     bool forwardCanvasInputEvent(QEvent* event);
     bool handleCanvasEvent(QEvent* event);
     bool handleCanvasKeyPress(QKeyEvent* event);
@@ -197,6 +198,11 @@ class ScreenshotOverlayWindow final : public QWidget {
     ScreenshotOverlayEventSink& m_eventSink;
     QMargins m_captureFrameMargins;
     SnowCanvasWidget* m_canvas = nullptr;
+    bool m_layerShellConfigured = false;
+    // Wayland compositors without zwlr_layer_shell_v1 cannot place a toplevel
+    // across the desktop; each per-display overlay is shown fullscreen instead.
+    bool m_fullScreenFallback = false;
+    bool m_showFullScreenInProgress = false;
     const QEvent* m_forwardedCanvasInputEvent = nullptr;
     bool m_forwardedCanvasInputGenuine = false;
     ScreenshotRegionTypeControl* m_regionTypeControl = nullptr;

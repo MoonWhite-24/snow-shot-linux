@@ -1,3 +1,4 @@
+#include "../qtcompat.h"
 #include "snow_shot/globalmouseactivationkeys.h"
 #include "snow_shot/mouseoperations.h"
 #include "snow_shot/storage/configurationschema.h"
@@ -61,7 +62,7 @@ struct SchemaString {
 };
 
 QString schemaString(SchemaString value) {
-    return value.data ? QString::fromRawData(value.data, value.size) : QString();
+    return value.data ? snow_qt_compat::fromRawUtf16(value.data, value.size) : QString();
 }
 
 // Keep one loop even when whole-program optimization sees literal arguments.
@@ -580,6 +581,12 @@ constexpr SchemaAllowedValues kRecordingFormatAllowed = {kRecordingFormatChoices
 constexpr SchemaString kRecordingAudioQualities[] = {u"medium", u"high", u"highest"};
 constexpr SchemaAllowedValues kRecordingAudioQualityAllowed = {kRecordingAudioQualities,
                                                                std::size(kRecordingAudioQualities)};
+constexpr SchemaString kRecordingTargetChoices[] = {u"area", u"window"};
+constexpr SchemaAllowedValues kRecordingTargetAllowed = {kRecordingTargetChoices,
+                                                         std::size(kRecordingTargetChoices)};
+constexpr SchemaString kLinuxRecordingFormatChoices[] = {u"mp4", u"m4a"};
+constexpr SchemaAllowedValues kLinuxRecordingFormatAllowed = {
+    kLinuxRecordingFormatChoices, std::size(kLinuxRecordingFormatChoices)};
 constexpr ConfigurationIntegerRange kSchemaRange6{100, 2000, 100};
 constexpr ConfigurationIntegerRange kMouseEffectsFrameRateRange{30, 120, 1};
 constexpr ConfigurationIntegerRange kSchemaRange7{32, 128, 8};
@@ -1223,6 +1230,10 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      &kSchemaRange5},
     {u"screen_recording/separate_audio_tracks", booleanDefault(false),
      ConfigurationValueKind::Boolean},
+    {u"screen_recording/target", stringDefault(u"area"), ConfigurationValueKind::String, nullptr,
+     &kRecordingTargetAllowed},
+    {u"screen_recording/linux_format", stringDefault(u"mp4"), ConfigurationValueKind::String,
+     nullptr, &kLinuxRecordingFormatAllowed},
     {u"screen_recording/clarity", stringDefault(u"1080p"), ConfigurationValueKind::String, nullptr,
      &kSchemaAllowed21},
     {u"screen_recording/frame_rate", integerDefault(24), ConfigurationValueKind::Integer},
@@ -1236,6 +1247,8 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      nullptr, &kRecordingFormatAllowed},
     {u"screen_recording/last_trim_export_format", stringDefault(u"mp4"),
      ConfigurationValueKind::String, nullptr, &kSchemaAllowed23},
+    {u"screen_recording/mouse_trail_enabled", booleanDefault(false),
+     ConfigurationValueKind::Boolean},
     {u"screen_recording/mouse_trail_color", stringDefault(u"#00000000"),
      ConfigurationValueKind::String},
     {u"screen_recording/mouse_click_color", stringDefault(u"#00000000"),
@@ -1691,7 +1704,7 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      ConfigurationValueKind::String},
     {u"pin_to_screen/image_scaling_effect", stringDefault(u"smooth"),
      ConfigurationValueKind::String, nullptr, &kPinnedImageScalingEffectsAllowed},
-    {u"pin_to_screen/show_border_by_default", booleanDefault(true),
+    {u"pin_to_screen/show_border_by_default", booleanDefault(false),
      ConfigurationValueKind::Boolean},
     {u"pin_to_screen/border_width", integerDefault(1), ConfigurationValueKind::Integer,
      &kPinBorderWidthRange},

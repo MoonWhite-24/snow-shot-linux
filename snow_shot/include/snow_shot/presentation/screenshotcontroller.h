@@ -78,6 +78,14 @@ class ScreenshotController : public QObject {
     ~ScreenshotController() override;
     void pinSelectedFilesToScreen(snow_shot::platform::SelectedFileTarget target);
     [[nodiscard]] bool captureAvailable() const;
+#ifdef Q_OS_LINUX
+    // Region recording reuses the screenshot selection overlay: the workflow
+    // reports the confirmed desktop-logical region and whether to copy the file
+    // when the recording stops.
+    using LinuxRecordingStarter = std::function<void(const QRect& region, bool copyOnStop)>;
+    void setLinuxRecordingStarter(LinuxRecordingStarter starter);
+    void beginLinuxRecordingSelection(bool copyOnStop);
+#endif
     // Runs on the GUI thread and returns an optional wait for this capture's worker.
     void setPrepareCaptureAcquisition(std::function<std::function<void()>()> prepare);
     void setCaptureSuspended(bool suspended);

@@ -58,10 +58,6 @@
             <translation>%1 × %2 px  ·  дисплеев: %3</translation>
         </message>
         <message>
-            <source>Cancel</source>
-            <translation>Отмена</translation>
-        </message>
-        <message>
             <source>Copy</source>
             <translation>Копировать</translation>
         </message>
@@ -84,10 +80,6 @@
         <message>
             <source>Delete history entry</source>
             <translation>Удалить запись истории</translation>
-        </message>
-        <message>
-            <source>Delete this screenshot history entry?</source>
-            <translation>Удалить эту запись истории скриншотов?</translation>
         </message>
         <message>
             <source>Edit</source>
@@ -152,10 +144,6 @@
         <message>
             <source>Stitch images</source>
             <translation>Склеить изображения</translation>
-        </message>
-        <message>
-            <source>This action cannot be undone</source>
-            <translation>Это действие нельзя отменить</translation>
         </message>
         <message>
             <source>This screenshot cannot be pinned</source>
@@ -2543,6 +2531,25 @@ Files:
         <message>
             <source>Windows · not closed / total</source>
             <translation>Окна · незакрытые / всего</translation>
+        </message>
+    </context>
+    <context>
+        <name>history_page</name>
+        <message>
+            <source>Cancel</source>
+            <translation>Отмена</translation>
+        </message>
+        <message>
+            <source>Delete</source>
+            <translation>Удалить</translation>
+        </message>
+        <message>
+            <source>Delete this screenshot history entry?</source>
+            <translation>Удалить эту запись истории скриншотов?</translation>
+        </message>
+        <message>
+            <source>This action cannot be undone</source>
+            <translation>Это действие нельзя отменить</translation>
         </message>
     </context>
     <context>

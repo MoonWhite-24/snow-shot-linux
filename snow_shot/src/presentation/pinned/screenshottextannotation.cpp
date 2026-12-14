@@ -1,3 +1,4 @@
+#include "../../qtcompat.h"
 #include "snow_shot/presentation/screenshottextannotation.h"
 
 #include <QDataStream>
@@ -251,7 +252,7 @@ QByteArray ScreenshotTextAnnotationDocument::serialize() const {
         return {};
     QByteArray payload;
     QDataStream stream(&payload, QIODevice::WriteOnly);
-    stream.setVersion(QDataStream::Qt_6_11);
+    stream.setVersion(snow_qt_compat::kStreamVersion);
     stream << quint32(0x53544131) << quint8(1) << quint8(m_source) << quint32(m_fingerprint.size());
     stream.writeRawData(m_fingerprint.constData(), m_fingerprint.size());
     stream << quint32(m_runs.size());
@@ -276,7 +277,7 @@ bool ScreenshotTextAnnotationDocument::restore(const QByteArray& payload) {
     if (payload.size() > kMaximumPayload)
         return false;
     QDataStream stream(payload);
-    stream.setVersion(QDataStream::Qt_6_11);
+    stream.setVersion(snow_qt_compat::kStreamVersion);
     quint32 magic = 0, fingerprintSize = 0, count = 0;
     quint8 version = 0, source = 0;
     stream >> magic >> version >> source >> fingerprintSize;

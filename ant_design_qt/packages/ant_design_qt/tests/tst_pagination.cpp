@@ -555,7 +555,10 @@ void PaginationTest::pooledButtonsClearInactiveState() {
   for (const QAbstractButton* button : buttons) {
     if (button->isHidden()) {
       QVERIFY(button->objectName().isEmpty());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
+      // accessibleIdentifier() was added in Qt 6.9; Qt 6.8 has no getter.
       QVERIFY(button->accessibleIdentifier().isEmpty());
+#endif
       QVERIFY(button->accessibleName().isEmpty());
       QVERIFY(button->accessibleDescription().isEmpty());
     }

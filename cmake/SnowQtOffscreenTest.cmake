@@ -8,10 +8,15 @@
 function(snow_shot_offscreen_qpa_environment out_variable)
     if(QT_FEATURE_static)
         set(${out_variable} "QT_QPA_PLATFORM=offscreen" PARENT_SCOPE)
-    else()
+    elseif(TARGET Qt6::QOffscreenIntegrationPlugin)
         set(${out_variable}
             "QT_QPA_PLATFORM=offscreen;QT_QPA_PLATFORM_PLUGIN_PATH=$<TARGET_FILE_DIR:Qt6::QOffscreenIntegrationPlugin>"
             PARENT_SCOPE)
+    else()
+        # Distribution Qt packages (for example Debian) install the offscreen
+        # plugin in Qt's standard plugin directory without exporting a CMake
+        # target. The platform name alone is enough for those builds.
+        set(${out_variable} "QT_QPA_PLATFORM=offscreen" PARENT_SCOPE)
     endif()
 endfunction()
 

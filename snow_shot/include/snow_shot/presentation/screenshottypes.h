@@ -5,6 +5,7 @@
 #include <QImage>
 #include <QPointer>
 #include <QRect>
+#include <QScreen> // QPointer<QScreen> member needs the complete type on Qt 6.8
 #include <QString>
 #include <QtGlobal>
 #include <QVector>
@@ -47,6 +48,9 @@ enum class ScreenshotCaptureBackend {
     WindowsGraphicsCapture = 2,
     Gdi = 3,
     ScreenCaptureKit = 4,
+    KWinScreenShot2 = 5,
+    PortalScreenshot = 6,
+    X11Screen = 7,
 };
 
 enum class ScreenshotCapturePurpose {

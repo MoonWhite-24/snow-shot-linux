@@ -1,0 +1,27 @@
+# Debian ships lcms2 with pkg-config only (no CMake package config).
+# Provide the lcms2::lcms2 imported target expected by snow_image.
+if(NOT TARGET lcms2::lcms2)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(LCMS2 QUIET IMPORTED_TARGET lcms2)
+  endif()
+  if(TARGET PkgConfig::LCMS2)
+    add_library(lcms2::lcms2 INTERFACE IMPORTED)
+    target_link_libraries(lcms2::lcms2 INTERFACE PkgConfig::LCMS2)
+  else()
+    add_library(lcms2::lcms2 UNKNOWN IMPORTED)
+    set_target_properties(lcms2::lcms2 PROPERTIES
+      IMPORTED_LOCATION "/usr/lib/x86_64-linux-gnu/liblcms2.so"
+      INTERFACE_INCLUDE_DIRECTORIES "/usr/include")
+    find_library(_lcms2_fast_float NAMES lcms2_fast_float)
+    find_library(_lcms2_threaded NAMES lcms2_threaded)
+    if(_lcms2_fast_float)
+      set_property(TARGET lcms2::lcms2 APPEND PROPERTY INTERFACE_LINK_LIBRARIES "${_lcms2_fast_float}")
+    endif()
+    if(_lcms2_threaded)
+      set_property(TARGET lcms2::lcms2 APPEND PROPERTY INTERFACE_LINK_LIBRARIES "${_lcms2_threaded}")
+    endif()
+  endif()
+endif()
+set(lcms2_FOUND TRUE)
+set(lcms2_VERSION "2.16")

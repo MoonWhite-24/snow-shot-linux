@@ -1,6 +1,8 @@
 #ifndef SNOW_SHOT_APP_APPLICATIONCONTROLLER_H
 #define SNOW_SHOT_APP_APPLICATIONCONTROLLER_H
 
+#include "snow_shot/presentation/globalshortcuttypes.h"
+
 #include <QObject>
 #include <QStringList>
 
@@ -24,6 +26,9 @@ class ApplicationController final : public QObject {
     void handleLaunchRequest(const QStringList& arguments,
                              std::function<void()> firstFileFinished = {});
     void restorePinnedWindows();
+    // Runs the same path as a tray click or a registered global shortcut. Linux
+    // has no global-shortcut backend yet, so command-line smoke tests use this.
+    void triggerQuickAction(presentation::GlobalShortcutAction action);
 
   private:
     class Impl;

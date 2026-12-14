@@ -1,4 +1,5 @@
 #include "snow_shot/presentation/screenshotqrcontroller.h"
+#include "../src/presentation/ocr/screenshotqrrecognitionservice_p.h"
 #include "qrrecognitionfixture.h"
 #include <QApplication>
 #include <QElapsedTimer>

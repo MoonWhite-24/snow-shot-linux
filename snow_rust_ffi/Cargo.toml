@@ -13,7 +13,6 @@ snow-core = { path = "../snow-crates/crates/snow-core" }
 snow-visual-region-detector-c = { path = "../snow-crates/crates/snow-visual-region-detector-c" }
 snow-recording-effects-c = { path = "../snow-crates/crates/snow-recording-effects-c" }
 snow-diagnostics = { path = "../snow-crates/crates/snow-diagnostics" }
-snow-recording-c = { path = "../snow-crates/crates/snow-recording-c", default-features = false }
 snow-capture-c = { path = "../snow-crates/crates/snow-capture-c" }
 snow-draw-engine-c = { path = "../snow_draw_engine_qt/crates/snow-draw-engine-c" }
 snow-stitch-images-c = { path = "../snow-crates/crates/snow-stitch-images-c", default-features = false }
@@ -22,6 +21,10 @@ snow-language-detection-c = { path = "../snow-crates/crates/snow-language-detect
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 snow-ui-selector-c = { path = "../snow-crates/crates/snow-ui-selector-c" }
+# Linux dlopens the recording engine from libsnow_shot_recording.so, so its
+# static archive must not be bundled into the main executable (fat LTO would
+# otherwise pull FFmpeg into every process at startup).
+snow-recording-c = { path = "../snow-crates/crates/snow-recording-c", default-features = false }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 snow-recording-c = { path = "../snow-crates/crates/snow-recording-c", default-features = false, features = ["hdr-encoding"] }

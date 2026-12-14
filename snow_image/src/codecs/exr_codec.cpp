@@ -79,11 +79,19 @@ class MemoryIStream final : public Imf::IStream {
         }
         position_ = position;
     }
+#if defined(OPENEXR_VERSION_MAJOR) && (OPENEXR_VERSION_MAJOR > 3 || (OPENEXR_VERSION_MAJOR == 3 && OPENEXR_VERSION_MINOR >= 2))
+    // OpenEXR 3.2 removed IStream::size(); keep a non-virtual accessor for
+    // internal use only. The lambda below never overrides a base method.
+    std::uint64_t size() const {
+        return static_cast<std::uint64_t>(bytes_.size());
+    }
+#else
     std::int64_t size() override {
         return bytes_.size() > static_cast<std::size_t>(std::numeric_limits<std::int64_t>::max())
                    ? -1
                    : static_cast<std::int64_t>(bytes_.size());
     }
+#endif
 
   private:
     std::span<const std::byte> bytes_;
@@ -883,9 +891,18 @@ void restore_attributes(Imf::Header& header, const std::vector<MetadataBlock>& b
             MemoryIStream input(block.data);
             attribute->readValueFrom(input, static_cast<int>(block.data.size()), Imf::EXR_VERSION);
         } else {
+#if defined(OPENEXR_VERSION_MAJOR) && (OPENEXR_VERSION_MAJOR > 3 || (OPENEXR_VERSION_MAJOR == 3 && OPENEXR_VERSION_MINOR >= 2))
+            // OpenEXR 3.2 removed the (type, size, data) constructor. Build the
+            // attribute from its type name and stream the stored bytes in.
+            auto opaque = std::make_unique<Imf::OpaqueAttribute>(block.content_type.c_str());
+            MemoryIStream input(block.data);
+            opaque->readValueFrom(input, static_cast<int>(block.data.size()), Imf::EXR_VERSION);
+            attribute = std::move(opaque);
+#else
             attribute = std::make_unique<Imf::OpaqueAttribute>(block.content_type.c_str(),
                                                                static_cast<long>(block.data.size()),
                                                                block.data.data());
+#endif
         }
         header.insert(block.type, *attribute);
     }

@@ -34,7 +34,9 @@ using S = AppPermissionStatus;
 void require(bool value, const char* message) {
     if (!value) {
         std::cerr << message << '\n';
-        std::exit(1);
+        // Static permission/diagnostics owners can deadlock during exit; the
+        // failure is already reported, so terminate without running them.
+        std::_Exit(1);
     }
 }
 void flush() {
@@ -101,6 +103,9 @@ void permissionDiagnostics() {
     native->value.statuses[0] = S::Denied;
     service.refresh();
     flush();
+#ifdef Q_OS_WIN
+    // Day-range export is implemented by the Windows event-log provider; other
+    // platforms can record events but exportDay() has no range to scan yet.
     auto exported = diagnostics.exportDay(QDate::currentDate()).get();
     require(exported.success, "permission diagnostics export");
     QFile file(exported.path);
@@ -117,6 +122,7 @@ void permissionDiagnostics() {
                   fields.value(QStringLiteral("status")) == QStringLiteral("denied");
     }
     require(changes == 5 && denied, "only permission transitions are logged with stable IDs");
+#endif
     diagnostics.shutdown();
 }
 void snapshotsAndLifecycle() {

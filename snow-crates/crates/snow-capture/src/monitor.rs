@@ -81,6 +81,7 @@ impl MonitorId {
         }
     }
 
+    #[allow(dead_code)] // used only by Windows/macOS backends
     pub(crate) fn raw_handle(&self) -> isize {
         self.handle
     }

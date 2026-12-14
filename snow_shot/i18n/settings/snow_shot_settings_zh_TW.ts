@@ -2318,6 +2318,10 @@
             <translation>子元素</translation>
         </message>
         <message>
+            <source>Choose a rounded square or a circular camera overlay</source>
+            <translation>選擇圓角方形或圓形攝影機子畫面</translation>
+        </message>
+        <message>
             <source>Choose actions that use their usual screenshot workflow</source>
             <translation>選擇仍依一般截圖流程執行的動作</translation>
         </message>
@@ -2506,6 +2510,10 @@
             <translation>選擇錄製輸出檔案的儲存位置</translation>
         </message>
         <message>
+            <source>Choose whether the recording captures a dragged area or a window picked from the desktop</source>
+            <translation>選擇錄製拖曳區域，還是從桌面選取一個視窗</translation>
+        </message>
+        <message>
             <source>Choose whether to keep editable screenshot sessions, only final images, or no new history</source>
             <translation>選擇保留可編輯的螢幕擷取工作階段、僅保留最終影像或停用新歷史記錄</translation>
         </message>
@@ -2524,6 +2532,10 @@
         <message>
             <source>Choose which tasks run after a successful image export</source>
             <translation>選擇影像匯出成功後執行的工作</translation>
+        </message>
+        <message>
+            <source>Circle</source>
+            <translation>圓形</translation>
         </message>
         <message>
             <source>Clear</source>
@@ -3046,8 +3058,16 @@
             <translation>拖曳工具可調整浮動工具列中的順序、分組或隱藏工具</translation>
         </message>
         <message>
+            <source>Draw a colored circle around the current pointer position</source>
+            <translation>在目前指標位置繪製彩色圓圈</translation>
+        </message>
+        <message>
             <source>Draw a dashed crosshair at the pointer while guides are enabled</source>
             <translation>啟用輔助線時在滑鼠指標處繪製虛線十字輔助線</translation>
+        </message>
+        <message>
+            <source>Draw a fading trail behind the moving pointer</source>
+            <translation>在指標移動時繪製漸隱軌跡</translation>
         </message>
         <message>
             <source>Draw a solid crosshair at the active monitor center while guides are enabled</source>
@@ -3056,6 +3076,10 @@
         <message>
             <source>Draw a solid crosshair at the screenshot selection center</source>
             <translation>在截圖選取範圍中央繪製實線十字輔助線</translation>
+        </message>
+        <message>
+            <source>Draw an expanding ring around each mouse click</source>
+            <translation>在每次滑鼠點擊處繪製擴散圓環</translation>
         </message>
         <message>
             <source>Draw four guide segments around the sampled center pixel</source>
@@ -3442,6 +3466,10 @@
             <translation>醒目提示顏色預設</translation>
         </message>
         <message>
+            <source>Highlight the cursor</source>
+            <translation>高亮游標</translation>
+        </message>
+        <message>
             <source>Icon</source>
             <translation>圖示</translation>
         </message>
@@ -3742,12 +3770,24 @@
             <translation>低</translation>
         </message>
         <message>
+            <source>M4A audio</source>
+            <translation>M4A 音訊</translation>
+        </message>
+        <message>
             <source>MCP</source>
             <translation>MCP</translation>
         </message>
         <message>
             <source>MCP connection and client setup</source>
             <translation>MCP 連線與用戶端設定</translation>
+        </message>
+        <message>
+            <source>MP4 records video with audio; M4A records audio only</source>
+            <translation>MP4 錄製視訊和音訊；M4A 僅錄製音訊</translation>
+        </message>
+        <message>
+            <source>MP4 video</source>
+            <translation>MP4 視訊</translation>
         </message>
         <message>
             <source>MSAA</source>
@@ -3848,6 +3888,14 @@
         <message>
             <source>Minimum confidence required to switch to the secondary target language</source>
             <translation>切換至次要目標語言所需的最低信心度</translation>
+        </message>
+        <message>
+            <source>Mix the default audio output into the recording as an AAC track</source>
+            <translation>將預設音訊輸出混入錄製，儲存為 AAC 音軌</translation>
+        </message>
+        <message>
+            <source>Mix the default microphone into the recording as an AAC track</source>
+            <translation>將預設麥克風混入錄製，儲存為 AAC 音軌</translation>
         </message>
         <message>
             <source>Model hot start</source>
@@ -4096,6 +4144,14 @@
         <message>
             <source>Overlay</source>
             <translation>覆蓋</translation>
+        </message>
+        <message>
+            <source>Overlay recently pressed keyboard shortcuts on the recording</source>
+            <translation>在錄影畫面中疊加最近按下的鍵盤快速鍵</translation>
+        </message>
+        <message>
+            <source>Overlay the default camera in the bottom-left corner of the recording</source>
+            <translation>在錄製畫面左下角疊加預設攝影機</translation>
         </message>
         <message>
             <source>PDF</source>
@@ -4410,6 +4466,14 @@
             <translation>辨識文字與語言工具</translation>
         </message>
         <message>
+            <source>Record microphone</source>
+            <translation>錄製麥克風</translation>
+        </message>
+        <message>
+            <source>Record mouse clicks</source>
+            <translation>錄製滑鼠點擊</translation>
+        </message>
+        <message>
             <source>Record screen</source>
             <translation>錄製螢幕</translation>
         </message>
@@ -4418,8 +4482,16 @@
             <translation>錄製獨立音軌</translation>
         </message>
         <message>
+            <source>Record system audio</source>
+            <translation>錄製系統音訊</translation>
+        </message>
+        <message>
             <source>Record video</source>
             <translation>錄製影片</translation>
+        </message>
+        <message>
+            <source>Record webcam</source>
+            <translation>錄製攝影機</translation>
         </message>
         <message>
             <source>Record/copy video</source>
@@ -4438,12 +4510,20 @@
             <translation>錄製資料夾</translation>
         </message>
         <message>
+            <source>Recording format</source>
+            <translation>錄製格式</translation>
+        </message>
+        <message>
             <source>Recording output location and filename settings</source>
             <translation>錄製輸出位置和檔名設定</translation>
         </message>
         <message>
             <source>Recording shortcuts</source>
             <translation>螢幕錄製快速鍵</translation>
+        </message>
+        <message>
+            <source>Recording target</source>
+            <translation>錄製目標</translation>
         </message>
         <message>
             <source>Recording temporary files</source>
@@ -4588,6 +4668,10 @@
         <message>
             <source>Rotate counterclockwise</source>
             <translation>逆時針旋轉</translation>
+        </message>
+        <message>
+            <source>Rounded square</source>
+            <translation>圓角方形</translation>
         </message>
         <message>
             <source>Run after %1 seconds</source>
@@ -4930,6 +5014,10 @@
             <translation>選取範圍動畫</translation>
         </message>
         <message>
+            <source>Selection area</source>
+            <translation>選區</translation>
+        </message>
+        <message>
             <source>Selection aspect ratio snap</source>
             <translation>選取範圍長寬比吸附</translation>
         </message>
@@ -5048,6 +5136,10 @@
         <message>
             <source>Set the target bitrate for each MP4 or M4A audio track</source>
             <translation>設定每條 MP4 或 M4A 音軌的目標位元率</translation>
+        </message>
+        <message>
+            <source>Set the webcam overlay size in pixels</source>
+            <translation>設定攝影機子畫面的像素大小</translation>
         </message>
         <message>
             <source>Set the zoom percentage levels used by the mouse wheel</source>
@@ -5174,8 +5266,16 @@
             <translation>顯示主視窗</translation>
         </message>
         <message>
+            <source>Show mouse trail</source>
+            <translation>顯示滑鼠軌跡</translation>
+        </message>
+        <message>
             <source>Show original image preview</source>
             <translation>顯示原圖預覽</translation>
+        </message>
+        <message>
+            <source>Show pressed keys</source>
+            <translation>顯示按鍵</translation>
         </message>
         <message>
             <source>Show recording status prompts</source>
@@ -5876,6 +5976,14 @@
         <message>
             <source>WebP</source>
             <translation>WebP</translation>
+        </message>
+        <message>
+            <source>Webcam shape</source>
+            <translation>攝影機形狀</translation>
+        </message>
+        <message>
+            <source>Webcam size</source>
+            <translation>攝影機大小</translation>
         </message>
         <message>
             <source>Wheel Menu</source>

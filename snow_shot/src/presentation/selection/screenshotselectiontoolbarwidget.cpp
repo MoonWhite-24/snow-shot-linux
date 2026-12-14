@@ -29,7 +29,13 @@
 #include <QPoint>
 #include <QRegion>
 #include <QSizePolicy>
+#include <QMoveEvent>
 #include <QShowEvent>
+
+#ifdef Q_OS_LINUX
+#include "snow_shot/platform/linux/waylandcapabilities.h"
+#include <LayerShellQt/window.h>
+#endif
 #include <QSignalBlocker>
 #include <QTimer>
 #include <QVariant>
@@ -857,13 +863,86 @@ void ScreenshotSelectionToolbarWidget::hideEvent(QHideEvent* event) {
     QWidget::hideEvent(event);
 }
 
+bool ScreenshotSelectionToolbarWidget::event(QEvent* event) {
+    const bool handled = QWidget::event(event);
+    if (event != nullptr && event->type() == QEvent::WinIdChange) {
+#ifdef Q_OS_LINUX
+        // LayerShellQt config lives on the QWindow; re-apply it when Qt replaces
+        // the native surface between captures.
+        m_layerShellConfigured = false;
+        if (isVisible()) {
+            configureLayerShell();
+        }
+#endif
+    }
+    return handled;
+}
+
 void ScreenshotSelectionToolbarWidget::showEvent(QShowEvent* event) {
     QWidget::showEvent(event);
+#ifdef Q_OS_LINUX
+    configureLayerShell();
+#endif
     // The toolbar is pooled with its overlay. Paint the prepared state during
     // showEvent so a layered child surface cannot expose its previous frame
     // while an asynchronous update is still pending.
     repaint();
     scheduleToolbarHoverSync();
+}
+
+void ScreenshotSelectionToolbarWidget::moveEvent(QMoveEvent* event) {
+    QWidget::moveEvent(event);
+#ifdef Q_OS_LINUX
+    updateLayerShellMargins();
+#endif
+}
+
+void ScreenshotSelectionToolbarWidget::configureLayerShell() {
+#ifdef Q_OS_LINUX
+    if (m_layerShellConfigured) {
+        return;
+    }
+    if (QGuiApplication::platformName() != QLatin1String("wayland") ||
+        !snow_shot::platform::linux::waylandLayerShellAvailable()) {
+        return;
+    }
+    QWindow* handle = windowHandle();
+    if (handle == nullptr) {
+        return;
+    }
+    LayerShellQt::Window* layer = LayerShellQt::Window::get(handle);
+    if (layer == nullptr) {
+        return;
+    }
+    // Above the capture overlay (LayerTop), so the selection toolbar stays
+    // visible and interactive over the frozen screenshot surface.
+    layer->setLayer(LayerShellQt::Window::LayerOverlay);
+    layer->setAnchors(LayerShellQt::Window::Anchors(LayerShellQt::Window::AnchorTop) |
+                      LayerShellQt::Window::AnchorLeft);
+    layer->setExclusiveZone(-1);
+    layer->setKeyboardInteractivity(LayerShellQt::Window::KeyboardInteractivityOnDemand);
+    layer->setScope(QStringLiteral("snow-shot-selection-toolbar"));
+    m_layerShellConfigured = true;
+    updateLayerShellMargins();
+#endif
+}
+
+void ScreenshotSelectionToolbarWidget::updateLayerShellMargins() {
+#ifdef Q_OS_LINUX
+    if (!m_layerShellConfigured) {
+        return;
+    }
+    QWindow* handle = windowHandle();
+    if (handle == nullptr) {
+        return;
+    }
+    LayerShellQt::Window* layer = LayerShellQt::Window::get(handle);
+    if (layer == nullptr) {
+        return;
+    }
+    const QPoint position = handle->position();
+    layer->setMargins(QMargins(position.x(), position.y(), 0, 0));
+#endif
 }
 
 void ScreenshotSelectionToolbarWidget::paintEvent(QPaintEvent* event) {

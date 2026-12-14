@@ -1271,7 +1271,7 @@ void settingsSchemaDefaultsAndValidationAreComplete() {
         {QStringLiteral("qr_code_recognition"), QJsonArray{QStringLiteral("Ctrl+Q")}},
         {QStringLiteral("video_recording"), QJsonArray{QStringLiteral("Ctrl+R")}},
         {QStringLiteral("text_recognition"), QJsonArray{QStringLiteral("Ctrl+D")}},
-        {QStringLiteral("text_recognition_copy"), QJsonArray{}},
+        {QStringLiteral("text_recognition_copy"), QJsonArray{QStringLiteral("Shift+D")}},
         {QStringLiteral("text_translation"), QJsonArray{QStringLiteral("Ctrl+T")}},
         {QStringLiteral("scrolling_screenshot"), QJsonArray{QStringLiteral("L")}},
         {QStringLiteral("print"), QJsonArray{QStringLiteral("Ctrl+P")}},
@@ -1287,10 +1287,14 @@ void settingsSchemaDefaultsAndValidationAreComplete() {
          ++it) {
         const QString key = QStringLiteral("screenshot_shortcuts/") + it.key();
         const auto* entry = storage::ConfigurationSchema::entry(key);
+        const QByteArray detail =
+            QStringLiteral("screenshot shortcut defaults and list limits must remain stable: %1")
+                .arg(key)
+                .toUtf8();
         require(entry != nullptr &&
                     entry->defaultValue.toArray() == structuredShortcuts(it.value()) &&
                     entry->maximumListItems == 2,
-                "screenshot shortcut defaults and list limits must remain stable");
+                detail.constData());
     }
     require(storage::ConfigurationSchema::defaultValue(
                 QStringLiteral("screenshot_ui/show_guides_by_default")) == QJsonValue(false) &&
@@ -1433,7 +1437,8 @@ void settingsSchemaDefaultsAndValidationAreComplete() {
         {QStringLiteral("text_recognition/fill_style"),
          {QStringLiteral("blur"), QStringLiteral("background_fill")}},
         {QStringLiteral("text_recognition/model_type"),
-         {QStringLiteral("extra_small"), QStringLiteral("small"), QStringLiteral("medium")}},
+         {QStringLiteral("extra_small"), QStringLiteral("small"), QStringLiteral("medium"),
+          QStringLiteral("russian_v5"), QStringLiteral("korean_v5")}},
         {QStringLiteral("screenshot/auto_execute_after_text_recognition"),
          {QStringLiteral("no_action"), QStringLiteral("copy_text"),
           QStringLiteral("copy_text_and_end_screenshot"), QStringLiteral("quick_copy_text"),
@@ -1493,8 +1498,11 @@ void settingsSchemaDefaultsAndValidationAreComplete() {
     };
     for (auto it = allowedStringValues.cbegin(); it != allowedStringValues.cend(); ++it) {
         const auto* entry = storage::ConfigurationSchema::entry(it.key());
-        require(entry != nullptr && entry->allowedStringValues == it.value(),
-                "select schema options must exactly match the UI contract");
+        const QByteArray detail =
+            QStringLiteral("select schema options must exactly match the UI contract: %1")
+                .arg(it.key())
+                .toUtf8();
+        require(entry != nullptr && entry->allowedStringValues == it.value(), detail.constData());
         for (const QString& value : it.value()) {
             require(storage::ConfigurationSchema::normalize(it.key(), value).valid,
                     "every advertised select value must be accepted");
@@ -1639,8 +1647,26 @@ void globalMouseCombinationSchemaIsStrictAndPersistent() {
         storage::ConfigurationStore store(roundTripPath, true, true, 60000);
         require(store.flushNow().success, "persist initial global mouse defaults");
         storage::ConfigurationStore defaultsReloaded(roundTripPath, true, true, 60000);
-        require(defaultsReloaded.snapshot() == store.snapshot(),
-                "materialized defaults must retain the same values after their first reload");
+        const auto valueText = [](const QJsonValue& value) {
+            if (value.isUndefined())
+                return QStringLiteral("<undefined>");
+            return QString::fromUtf8(
+                QJsonDocument(QJsonArray{value}).toJson(QJsonDocument::Compact));
+        };
+        QStringList differences;
+        const auto before = store.snapshot();
+        const auto after = defaultsReloaded.snapshot();
+        for (auto it = before.cbegin(); it != before.cend(); ++it) {
+            const auto other = after.constFind(it.key());
+            if (other == after.cend() || *other != it.value()) {
+                differences.append(QStringLiteral("%1: %2 -> %3")
+                                       .arg(it.key(), valueText(it.value()),
+                                            other == after.cend() ? QStringLiteral("<missing>")
+                                                                  : valueText(*other)));
+            }
+        }
+        const QByteArray differenceText = differences.join(QStringLiteral("; ")).toUtf8();
+        require(differences.isEmpty(), differenceText.constData());
         require(store.value(key) == storage::ConfigurationSchema::defaultValue(key) &&
                     store.setValue(key, savedCombination) &&
                     !store.setValue(key, malformed.constFirst()) &&
@@ -1690,8 +1716,12 @@ void screenshotUiSchemaRepairsStructuredValues() {
                          QStringLiteral("document-recognition"),
                          QStringLiteral("table-recognition")},
                      QJsonArray{QStringLiteral("record-screen")},
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
                      QJsonArray{QStringLiteral("pin-window-to-screen"),
                                 QStringLiteral("pin-to-screen")},
+#else
+                     QJsonArray{QStringLiteral("pin-to-screen")},
+#endif
                      QJsonArray{QStringLiteral("text-recognition")},
                      QJsonArray{QStringLiteral("text-translation")},
                      QJsonArray{QStringLiteral("scrolling-screenshot")},
@@ -1850,8 +1880,12 @@ void screenshotUiSchemaRepairsStructuredValues() {
                         QStringLiteral("table-recognition"), QStringLiteral("convert-to-markdown"),
                         QStringLiteral("latex-recognition"), QStringLiteral("convert-to-html")},
                     QJsonArray{QStringLiteral("record-screen")},
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
                     QJsonArray{QStringLiteral("pin-window-to-screen"),
                                QStringLiteral("pin-to-screen")},
+#else
+                    QJsonArray{QStringLiteral("pin-to-screen")},
+#endif
                     QJsonArray{QStringLiteral("text-translation")},
                     QJsonArray{QStringLiteral("scrolling-screenshot")},
                     QJsonArray{QStringLiteral("separator")},
@@ -1873,7 +1907,9 @@ void screenshotUiSchemaRepairsStructuredValues() {
                                               QStringLiteral("convert-to-html"),
                                               QStringLiteral("latex-recognition"),
                                               QStringLiteral("record-screen"),
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
                                               QStringLiteral("pin-window-to-screen"),
+#endif
                                               QStringLiteral("pin-to-screen"),
                                               QStringLiteral("text-recognition"),
                                               QStringLiteral("text-translation"),
@@ -2012,7 +2048,10 @@ void screenshotUiAdaptersRoundTripTypedValues() {
           QStringLiteral("quick-save"), QStringLiteral("save-as-file"),
           QStringLiteral("record-screen")},
          {QStringLiteral("document-recognition"), QStringLiteral("table-recognition")}},
-        {QStringLiteral("barcode-recognition"), QStringLiteral("pin-window-to-screen"),
+        {QStringLiteral("barcode-recognition"),
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+         QStringLiteral("pin-window-to-screen"),
+#endif
          QStringLiteral("pin-to-screen"), QStringLiteral("convert-to-markdown"),
          QStringLiteral("convert-to-html"), QStringLiteral("latex-recognition"),
          QStringLiteral("text-recognition"), QStringLiteral("text-translation"),

@@ -952,7 +952,10 @@ QImage decodeThumbnail(const QByteArray& encoded, snow::image::Format expectedFo
     OwnedBackendBuffer output(new (std::nothrow) SnowShotImageCodecBuffer{}, &releaseBackendBuffer);
     if (!output)
         return {};
-    const auto check = [](void* context) -> int32_t {
+    // GCC 14 rejects a ternary between a closure and nullptr_t; use a
+    // function pointer type so both branches share one type.
+    using CheckFn = int32_t (*)(void*);
+    const CheckFn check = [](void* context) -> int32_t {
         const auto& callback = *static_cast<AnimationCancellationCheck*>(context);
         return callback && callback() ? 1 : 0;
     };
@@ -961,7 +964,7 @@ QImage decodeThumbnail(const QByteArray& encoded, snow::image::Format expectedFo
             reinterpret_cast<const uint8_t*>(encoded.constData()),
             static_cast<uint64_t>(encoded.size()), bridgeFormat(expectedFormat),
             static_cast<uint32_t>(std::max(outputSize.width(), outputSize.height())), &cancelled,
-            cancelled ? check : nullptr, output.get(), error.data(), error.size()))
+            cancelled ? check : static_cast<CheckFn>(nullptr), output.get(), error.data(), error.size()))
         return {};
     auto image = takeDecodedImage(std::move(output), QImage::Format_RGBA8888);
     if (cancelled && cancelled())

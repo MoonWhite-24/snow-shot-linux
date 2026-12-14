@@ -22,7 +22,8 @@ function(snow_shot_release_translation_catalogs target catalog_dir output_dir ou
         LRELEASE_TARGET ${target}_source_language
         QM_FILES_OUTPUT_VARIABLE _source_qm_files
         QM_OUTPUT_DIRECTORY "${output_dir}"
-        OPTIONS -fail-on-unfinished -removeidentical)
+        # Qt 6.8 lrelease has no -fail-on-unfinished; keep -removeidentical only.
+        OPTIONS -removeidentical)
     qt_add_lrelease(
         TS_FILES "${catalog_dir}/snow_shot_zh_CN.ts" "${catalog_dir}/snow_shot_zh_TW.ts" "${catalog_dir}/snow_shot_ru.ts"
         LRELEASE_TARGET ${target}_localized
@@ -30,7 +31,8 @@ function(snow_shot_release_translation_catalogs target catalog_dir output_dir ou
         QM_OUTPUT_DIRECTORY "${output_dir}"
         MERGE_QT_TRANSLATIONS
         QT_TRANSLATION_CATALOGS qtbase
-        OPTIONS -fail-on-unfinished)
+        # Qt 6.8 lrelease has no -fail-on-unfinished flag.
+        OPTIONS)
     add_custom_target(${target} ALL)
     add_dependencies(${target} ${target}_source_language ${target}_localized)
     set(${output_variable} ${_source_qm_files} ${_localized_qm_files} PARENT_SCOPE)

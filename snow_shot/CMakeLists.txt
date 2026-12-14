@@ -131,13 +131,19 @@ if(WIN32 AND (SNOW_SHOT_BUILD_TESTS OR SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "
 endif()
 
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SnowQt.cmake")
-snow_find_qt(COMPONENTS Widgets LinguistTools Svg Network)
+if(UNIX AND NOT APPLE)
+    snow_find_qt(COMPONENTS Widgets LinguistTools Svg Network DBus)
+else()
+    snow_find_qt(COMPONENTS Widgets LinguistTools Svg Network)
+endif()
 
 add_library(snow_shot_runtime_activity STATIC
     include/snow_shot/runtime/runtimeactivitytracker.h
     src/runtime/runtimeactivitytracker.cpp)
 target_include_directories(snow_shot_runtime_activity PUBLIC include)
-set_target_properties(snow_shot_runtime_activity PROPERTIES AUTOMOC OFF)
+set_target_properties(snow_shot_runtime_activity PROPERTIES
+    AUTOMOC OFF
+    POSITION_INDEPENDENT_CODE ON)
 
 add_library(snow_shot_distribution STATIC
     include/snow_shot/app/distribution.h
@@ -403,6 +409,7 @@ if(APPLE)
         "CARGO_PROFILE_RELEASE_SPLIT_DEBUGINFO=packed"
         "CARGO_PROFILE_RELEASE_FAST_SPLIT_DEBUGINFO=packed")
 endif()
+if(NOT SNOW_SHOT_LINUX_DISABLE_OCR)
 snow_add_rust_executable(snow_ocr_process
     PACKAGE snow-ocr-process
     MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
@@ -413,6 +420,7 @@ snow_add_rust_executable(snow_ocr_process
     FEATURES ${SNOW_SHOT_OCR_PROCESS_FEATURES}
     ENVIRONMENT ${SNOW_SHOT_OCR_PROCESS_ENVIRONMENT}
 )
+endif()
 
 # The MCP bridge is deliberately a small standalone process.  It only speaks
 # MCP over stdio and connects to an already running Snow Shot instance through
@@ -778,11 +786,12 @@ target_link_libraries(snow_shot_memory_optimization PUBLIC snow_shot_runtime_act
 if(APPLE)
     target_sources(snow_shot_memory_optimization PRIVATE src/platform/macos/memoryoptimization.mm)
     target_link_libraries(snow_shot_memory_optimization PRIVATE Qt6::Gui "-framework AppKit")
-else()
+elseif(WIN32)
     target_sources(snow_shot_memory_optimization PRIVATE src/platform/windows/memoryoptimization.cpp)
-endif()
-if(WIN32)
     target_link_libraries(snow_shot_memory_optimization PRIVATE psapi user32)
+else()
+    target_sources(snow_shot_memory_optimization PRIVATE src/platform/linux/memoryoptimization.cpp)
+    target_link_libraries(snow_shot_memory_optimization PRIVATE Qt6::Gui)
 endif()
 
 add_library(snow_shot_shortcuts STATIC
@@ -1101,6 +1110,14 @@ elseif(APPLE)
     list(APPEND SNOW_SHOT_GLOBAL_SHORTCUT_SOURCES
         src/platform/macos/globalshortcutbackend.cpp
         src/platform/macos/focusedfullscreenwindow.mm)
+elseif(UNIX)
+    # KGlobalAccel / portal GlobalShortcuts D-Bus backends; shared by the app
+    # and every shortcut test.
+    list(APPEND SNOW_SHOT_GLOBAL_SHORTCUT_SOURCES
+        src/platform/linux/globalshortcutbackend.cpp
+        src/platform/linux/kglobalaccelsignalreceiver_p.h
+        src/platform/linux/portalglobalshortcutreceiver_p.h
+        src/platform/linux/portalglobalshortcuttypes_p.h)
 endif()
 list(APPEND SNOW_SHOT_SETTINGS_SOURCES ${SNOW_SHOT_GLOBAL_SHORTCUT_SOURCES})
 file(READ "${CMAKE_CURRENT_SOURCE_DIR}/src/presentation/components/screenshothistorypagewidget.cpp"
@@ -1292,6 +1309,9 @@ target_sources(snow_shot_settings PRIVATE
     src/presentation/components/clouduploadsettingswidget.cpp)
 target_link_libraries(snow_shot_settings PUBLIC snow_shot_permissions snow_shot_login_item
     snow_shot_store_lifecycle)
+if(UNIX AND NOT APPLE)
+    target_link_libraries(snow_shot_settings PUBLIC Qt6::DBus)
+endif()
 qt_add_resources(snow_shot_settings "snow_shot_about_assets"
     PREFIX "/snow_shot/about"
     BASE "resources/about"
@@ -1339,6 +1359,17 @@ if(APPLE)
         "${SNOW_SHOT_CARBON_FRAMEWORK}"
         "${SNOW_SHOT_APPKIT_FRAMEWORK}"
         "${SNOW_SHOT_CORE_GRAPHICS_FRAMEWORK}")
+endif()
+if(UNIX AND NOT APPLE)
+    # KWin owns the Wayland input path; the KWin plugin forwards configured
+    # chords over the session bus, so the app only needs a D-Bus client.
+    target_sources(snow_shot_global_mouse PRIVATE
+        src/platform/linux/globalmousebackend.cpp
+        src/platform/linux/x11globalmousebackend.cpp
+        src/platform/linux/x11globalmousebackend_p.h
+        src/platform/linux/x11input.cpp
+        src/platform/linux/x11input_p.h)
+    target_link_libraries(snow_shot_global_mouse PUBLIC Qt6::DBus X11::X11)
 endif()
 target_link_libraries(snow_shot_settings PRIVATE snow_shot_global_mouse)
 snow_enable_unity_build(snow_shot_settings)
@@ -2155,7 +2186,6 @@ set(PROJECT_CXX_SOURCES
     src/presentation/ocr/screenshotocrassets.cpp
     src/presentation/ocr/screenshotqrcontroller.cpp
     include/snow_shot/presentation/screenshotqrcontroller.h
-    src/presentation/ocr/screenshotqrrecognitionservice.cpp
     src/presentation/ocr/screenshotocrpresentation.cpp
     src/presentation/ocr/screenshotocrvisuals.cpp
     src/presentation/ocr/screenshotocrtexteditingsession.cpp
@@ -2264,6 +2294,11 @@ set(PROJECT_CXX_SOURCES
     src/presentation/recording/screenrecordinggeometry.cpp
     src/presentation/recording/screenrecordingtoolbarwindow.cpp
 )
+if(WIN32 OR APPLE)
+    # Linux compiles the QR service into libsnow_shot_qr.so; the other platforms
+    # still link OpenCV into the application.
+    list(APPEND PROJECT_CXX_SOURCES src/presentation/ocr/screenshotqrrecognitionservice.cpp)
+endif()
 if(APPLE)
     list(APPEND PROJECT_CXX_SOURCES
         src/platform/macos/displaywakeobserver.mm
@@ -2272,6 +2307,50 @@ if(APPLE)
         src/platform/macos/systemtraymenu.mm
         src/platform/macos/windowcaptureexclusion.mm)
     list(APPEND PROJECT_HEADERS include/snow_shot/platform/macos/applicationactivation.h)
+endif()
+if(UNIX AND NOT APPLE)
+    list(APPEND PROJECT_CXX_SOURCES
+        src/platform/linux/kwinscreenshotbackend.cpp
+        src/platform/linux/kwinwindowstacking.cpp
+        src/platform/linux/livewindownative.cpp
+        src/platform/linux/portalscreencast.cpp
+        src/platform/linux/portalscreenshot.cpp
+        src/platform/linux/portalrequest_p.h
+        src/platform/linux/shortcutkeynames_p.h
+        src/platform/linux/waylandcapabilities.cpp
+        src/platform/linux/x11globalshortcutbackend.cpp
+        src/platform/linux/x11globalshortcutbackend_p.h
+        src/platform/linux/x11screenshot.cpp
+        src/platform/linux/windowcaptureexclusion.cpp
+        src/platform/linux/mediamodule.cpp
+        include/snow_shot/media/mediamodule.h
+        src/platform/linux/recordingmodule.cpp
+        src/platform/linux/x11input.cpp
+        src/platform/linux/x11input_p.h
+        src/platform/linux/x11inputmonitor.cpp
+        src/platform/linux/x11inputmonitor_p.h
+        src/platform/linux/x11windowshape.cpp
+        src/platform/linux/x11windowshape_p.h
+        src/platform/linux/x11globalmousebackend.cpp
+        src/platform/linux/x11globalmousebackend_p.h
+        src/platform/linux/scrollinput.cpp
+        src/presentation/recording/linuxscreenrecording.cpp
+        src/presentation/recording/webcamcomposite.cpp
+        src/presentation/recording/recordingtrimdialog.cpp
+        src/presentation/recording/recordingtrimdialog.h
+        src/presentation/recording/recordinputoverlay.cpp
+        src/presentation/recording/portalframecrop_p.h)
+    list(APPEND PROJECT_HEADERS
+        include/snow_shot/platform/linux/kwinscreenshotbackend.h
+        include/snow_shot/platform/linux/kwinwindowstacking.h
+        include/snow_shot/platform/linux/portalscreencast.h
+        include/snow_shot/platform/linux/portalscreenshot.h
+        include/snow_shot/platform/linux/waylandcapabilities.h
+        include/snow_shot/platform/linux/x11screenshot.h
+        include/snow_shot/presentation/recording/linuxscreenrecording.h
+        include/snow_shot/presentation/recording/recordinputoverlay.h
+        include/snow_shot/presentation/recording/webcamcapture.h
+        include/snow_shot/presentation/recording/screenrecordingencoder.h)
 endif()
 
 include(SnowSimd)
@@ -2290,6 +2369,15 @@ qt_add_executable(snow_shot
     MANUAL_FINALIZATION
     ${PROJECT_SOURCES}
 )
+if(UNIX AND NOT APPLE)
+    # Keep the staged install relocatable: companion libraries (the image codec
+    # backend and bundled codec runtimes) sit next to the executable, while the
+    # build host's /usr/local libraries remain a development fallback.
+    set_target_properties(snow_shot PROPERTIES
+        BUILD_WITH_INSTALL_RPATH TRUE
+        BUILD_RPATH "$ORIGIN:/usr/local/lib"
+        INSTALL_RPATH "$ORIGIN:/usr/local/lib")
+endif()
 snow_shot_link_macos_window_platform(snow_shot)
 if(WIN32 AND SNOW_SHOT_DISTRIBUTION_CHANNEL STREQUAL "store")
     add_dependencies(snow_shot snow_shot_explorer_command)
@@ -2338,6 +2426,15 @@ target_link_libraries(snow_shot PRIVATE
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SnowShotUpdates.cmake")
 if(WIN32)
     target_link_libraries(snow_shot PRIVATE ole32 oleaut32 shell32 uuid)
+endif()
+if(UNIX AND NOT APPLE)
+    target_link_libraries(snow_shot PRIVATE Qt6::DBus)
+    find_package(LayerShellQt REQUIRED)
+    target_link_libraries(snow_shot PRIVATE LayerShellQt::Interface)
+    find_package(Wayland REQUIRED COMPONENTS Client)
+    target_link_libraries(snow_shot PRIVATE Wayland::Client)
+    find_package(X11 REQUIRED)
+    target_link_libraries(snow_shot PRIVATE X11::X11)
 endif()
 target_compile_definitions(snow_shot PRIVATE
     QT_MESSAGELOGCONTEXT
@@ -2524,6 +2621,13 @@ if(SNOW_SHOT_BUILD_TESTS)
             ${SNOW_SHOT_GLOBAL_SHORTCUT_SOURCES})
         target_link_libraries(snow-shot-global-shortcut-manager-tests PRIVATE
             snow_shot_global_mouse Qt6::Widgets)
+        if(UNIX AND NOT APPLE)
+            target_sources(snow-shot-global-shortcut-manager-tests PRIVATE
+                src/platform/linux/globalshortcutbackend.cpp
+                src/platform/linux/x11globalshortcutbackend.cpp)
+            target_link_libraries(snow-shot-global-shortcut-manager-tests PRIVATE
+                Qt6::DBus X11::X11)
+        endif()
         add_test(NAME snow-shot-global-shortcut-manager-tests
             COMMAND snow-shot-global-shortcut-manager-tests)
 
@@ -2580,6 +2684,13 @@ if(SNOW_SHOT_BUILD_TESTS)
     set_tests_properties(snow-shot-global-mouse-tests PROPERTIES
         LABELS "unit" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
     snow_shot_import_offscreen_platform(snow-shot-global-mouse-tests)
+    if(UNIX AND NOT APPLE)
+        target_sources(snow-shot-global-mouse-tests PRIVATE
+            src/platform/linux/globalshortcutbackend.cpp
+            src/platform/linux/kglobalaccelsignalreceiver_p.h
+            src/platform/linux/x11globalshortcutbackend.cpp)
+        target_link_libraries(snow-shot-global-mouse-tests PRIVATE Qt6::DBus X11::X11)
+    endif()
     if(WIN32)
         target_sources(snow-shot-global-mouse-tests PRIVATE tests/global_mouse_native_input_tests.cpp)
         add_test(NAME snow-shot-global-mouse-native-smoke-tests
@@ -4204,6 +4315,8 @@ if(SNOW_SHOT_BUILD_TESTS)
             src/platform/windows/monitorgeometry.cpp
             src/platform/windows/windowalwaysontop.cpp)
         target_link_libraries(snow-shot-radial-menu-tests PRIVATE dwmapi)
+    elseif(UNIX AND NOT APPLE)
+        target_link_libraries(snow-shot-radial-menu-tests PRIVATE Qt6::DBus)
     elseif(APPLE)
         set_source_files_properties(tests/radial_menu_tests.cpp PROPERTIES LANGUAGE OBJCXX)
         target_link_libraries(snow-shot-radial-menu-tests PRIVATE "-framework AppKit" "-framework Carbon" "-framework ApplicationServices")
@@ -5364,6 +5477,14 @@ if(SNOW_SHOT_BUILD_TESTS)
         snow_shot_window_shortcuts
         snow_draw_engine_qt_canvas
     )
+    if(UNIX AND NOT APPLE)
+        target_sources(snow-shot-screenshot-canvas-renderer-tests PRIVATE
+            src/platform/linux/x11windowshape.cpp
+            src/platform/linux/x11windowshape_p.h
+            src/platform/linux/x11input.cpp
+            src/platform/linux/x11input_p.h)
+        target_link_libraries(snow-shot-screenshot-canvas-renderer-tests PRIVATE X11::X11)
+    endif()
     add_test(
         NAME snow-shot-screenshot-canvas-renderer-tests
         COMMAND snow-shot-screenshot-canvas-renderer-tests
@@ -8008,6 +8129,9 @@ if(SNOW_SHOT_BUILD_TESTS)
     )
     if(WIN32)
         target_link_libraries(snow-shot-screen-recording-shortcut-tests PRIVATE user32 comctl32)
+    elseif(UNIX AND NOT APPLE)
+        target_link_libraries(snow-shot-screen-recording-shortcut-tests PRIVATE
+            LayerShellQt::Interface)
     endif()
     add_test(NAME snow-shot-screen-recording-shortcut-tests
         COMMAND snow-shot-screen-recording-shortcut-tests)
@@ -9265,7 +9389,8 @@ if(SNOW_SHOT_BUILD_TESTS)
     target_link_libraries(snow-shot-screen-recording-controller-tests PRIVATE
         adqt_icon_core ant_design_icons_qt ant_design_qt snow_draw_engine_qt_canvas
         snow_shot_storage snow_shot_image_codec snow_shot_window_shortcuts snow_shot_settings
-        Qt6::Widgets Qt6::GuiPrivate snow_recording_effects_c snow_capture_c)
+        Qt6::Widgets Qt6::GuiPrivate snow_recording_effects_c snow_capture_c
+        snow_recording_c)
     if(APPLE)
         target_sources(snow-shot-screen-recording-controller-tests PRIVATE
             src/platform/macos/windowcaptureexclusion.mm
@@ -10282,9 +10407,10 @@ if(SNOW_SHOT_BUILD_TESTS)
 
     add_executable(snow-shot-qr-recognition-service-tests
         tests/screenshot_qr_recognition_service_tests.cpp
-        include/snow_shot/presentation/screenshotqrrecognitionservice.h
         src/presentation/ocr/screenshotqrrecognitionservice.cpp
-    )
+        include/snow_shot/presentation/screenshotqrrecognitionservice.h
+        src/presentation/ocr/screenshotqrrecognitionservice_p.h
+        )
     target_include_directories(snow-shot-qr-recognition-service-tests PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
     )
@@ -11398,12 +11524,10 @@ target_link_libraries(
         snow_shot_window_shortcuts
         snow_draw_engine_qt_canvas
         snow_capture_c
-        snow_recording_c
+        $<$<NOT:$<PLATFORM_ID:Linux>>:snow_recording_c>
         snow_ui_selector_c
         snow_visual_region_detector_c
         snow_stitch_images_c
-        opencv_wechat_qrcode
-        opencv_objdetect
         Qt6::Widgets
         Qt6::Svg
         Qt6::Network
@@ -11412,7 +11536,9 @@ target_link_libraries(
 target_compile_definitions(snow_shot PRIVATE
     $<$<CONFIG:Release>:QT_NO_DEBUG_OUTPUT>
 )
-add_dependencies(snow_shot snow_ocr_process)
+if(NOT SNOW_SHOT_LINUX_DISABLE_OCR)
+    add_dependencies(snow_shot snow_ocr_process)
+endif()
 if(SNOW_SHOT_ENABLE_MCP)
     add_dependencies(snow_shot snow_shot_mcp)
     add_custom_command(TARGET snow_shot POST_BUILD
@@ -11815,8 +11941,9 @@ endif()
 snow_shot_add_translations(snow_shot)
 include("${CMAKE_CURRENT_SOURCE_DIR}/../cmake/SnowShotUpdateUiTests.cmake")
 
+if(NOT SNOW_SHOT_LINUX_DISABLE_OCR)
 foreach(_ocr_process_host_target IN ITEMS snow_shot snow-shot-ocr-recognition-service-tests)
-    if(TARGET ${_ocr_process_host_target})
+    if(TARGET ${_ocr_process_host_target} AND NOT SNOW_SHOT_LINUX_DISABLE_OCR)
         add_dependencies(${_ocr_process_host_target} snow_ocr_process)
         add_custom_command(TARGET ${_ocr_process_host_target} POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E copy_if_different
@@ -11844,15 +11971,40 @@ foreach(_ocr_process_host_target IN ITEMS snow_shot snow-shot-ocr-recognition-se
         endif()
     endif()
 endforeach()
+endif()
 unset(_ocr_process_host_target)
+
+# Linux ships the OCR worker as a native bundle. The manifest embeds the built
+# worker's size and hash, and the models live next to it for offline use.
+if(UNIX AND NOT APPLE AND NOT SNOW_SHOT_LINUX_DISABLE_OCR)
+    set(_snow_shot_linux_ocr_assets
+        "${CMAKE_CURRENT_SOURCE_DIR}/../linux-port/assets/ocr")
+    if(EXISTS "${_snow_shot_linux_ocr_assets}/asset-manifest.json")
+        find_package(Python3 COMPONENTS Interpreter QUIET)
+        if(Python3_Interpreter_FOUND)
+            add_custom_command(TARGET snow_shot POST_BUILD
+                COMMAND "${Python3_EXECUTABLE}"
+                    "${CMAKE_CURRENT_SOURCE_DIR}/../linux-port/stage-ocr-assets.py"
+                    --source "${_snow_shot_linux_ocr_assets}"
+                    --worker "$<TARGET_FILE:snow_ocr_process>"
+                    --dest "$<TARGET_FILE_DIR:snow_shot>/assets/ocr"
+                COMMENT "Staging bundled OCR assets for Linux"
+                VERBATIM
+            )
+        else()
+            message(WARNING "Python3 is required to stage the Linux OCR assets")
+        endif()
+    endif()
+endif()
 
 if(SNOW_SHOT_BUILD_BENCHMARKS)
     add_executable(snow-shot-qr-performance-benchmark
         tests/screenshot_qr_performance_benchmark.cpp
         src/presentation/ocr/screenshotqrcontroller.cpp
-        include/snow_shot/presentation/screenshotqrcontroller.h
         src/presentation/ocr/screenshotqrrecognitionservice.cpp
-        include/snow_shot/presentation/screenshotqrrecognitionservice.h
+        include/snow_shot/presentation/screenshotqrcontroller.h
+            include/snow_shot/presentation/screenshotqrrecognitionservice.h
+        src/presentation/ocr/screenshotqrrecognitionservice_p.h
         src/presentation/components/icons/snowshoticons.cpp)
     target_include_directories(snow-shot-qr-performance-benchmark PRIVATE include)
     target_link_libraries(snow-shot-qr-performance-benchmark PRIVATE snow_draw_engine_qt_canvas
@@ -12028,7 +12180,9 @@ if(WIN32)
     endif()
 endif()
 
-target_sources(snow_shot PRIVATE src/diagnostics/ffmpegdiagnostics.cpp)
+if(WIN32 OR APPLE)
+    target_sources(snow_shot PRIVATE src/diagnostics/ffmpegdiagnostics.cpp)
+endif()
 if(SNOW_SHOT_BUILD_TESTS)
     add_executable(snow-shot-recording-diagnostics-tests
         tests/recording_diagnostics_tests.cpp src/diagnostics/ffmpegdiagnostics.cpp)
@@ -12143,9 +12297,11 @@ install(TARGETS snow_shot
     LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
     RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+if(NOT SNOW_SHOT_LINUX_DISABLE_OCR)
 install(PROGRAMS "$<TARGET_FILE:snow_ocr_process>"
     DESTINATION ${CMAKE_INSTALL_BINDIR}
 )
+endif()
 if(SNOW_SHOT_ENABLE_MCP)
     install(PROGRAMS "$<TARGET_FILE:snow_shot_mcp>"
         DESTINATION ${CMAKE_INSTALL_BINDIR}
@@ -12484,6 +12640,380 @@ if(APPLE)
         set(SNOW_X264_ROOT "${SNOW_FFMPEG_ROOT}")
         add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../test-support/x264"
             "${CMAKE_CURRENT_BINARY_DIR}/x264-tests")
+    endif()
+endif()
+
+if(UNIX AND NOT APPLE)
+    # The Rust static archive does not propagate Cargo's native link metadata
+    # to CMake; resolve the system FFmpeg closure explicitly.
+    find_package(PkgConfig REQUIRED)
+    pkg_check_modules(SNOW_SHOT_FFMPEG REQUIRED IMPORTED_TARGET GLOBAL
+        libavdevice libavfilter libavformat libavcodec libswresample libswscale libavutil)
+    pkg_check_modules(SNOW_SHOT_PIPEWIRE REQUIRED IMPORTED_TARGET GLOBAL libpipewire-0.3)
+    # The Rust recording engine is also dlopen'ed: build a private PIC copy of
+    # its static archive (separate Cargo target dir to avoid flag thrashing).
+    function(_snow_add_recording_pic_archive)
+        set(SNOW_RUST_CARGO_TARGET_DIR "${SNOW_RUST_CARGO_TARGET_DIR}/recording-pic")
+        snow_add_rust_static_library(snow_recording_pic
+            PACKAGE snow-recording-c
+            MANIFEST_DIR "${SNOW_SHOT_CAPTURE_CRATES_DIR}"
+            OUTPUT_NAME snow_recording_c
+            NO_DEFAULT_FEATURES PIC)
+    endfunction()
+    _snow_add_recording_pic_archive()
+    unset(SNOW_RUST_CARGO_TARGET_DIR)
+    # Heavy optional dependencies live in dlopen'ed modules: the application
+    # starts without FFmpeg (recording/trim/webcam) or OpenCV (QR).
+    add_library(snow_shot_media_module SHARED
+        src/presentation/recording/screenrecordingencoder.cpp
+        src/presentation/recording/screenrecordingencoderworker_p.h
+        src/presentation/recording/recordingtrimjob.cpp
+        src/presentation/recording/recordingtrimjobworker_p.h
+        src/presentation/recording/webcamcapture.cpp
+        src/diagnostics/ffmpegdiagnostics.cpp
+        src/platform/linux/mediamodule_exports.cpp)
+    set_target_properties(snow_shot_media_module PROPERTIES
+        OUTPUT_NAME snow_shot_media
+        AUTOMOC ON AUTORCC OFF AUTOUIC OFF)
+    # Forward FFmpeg log lines through the application's diagnostics singleton
+    # instead of linking a second copy of it into this shared object.
+    target_compile_definitions(snow_shot_media_module PRIVATE
+        SNOW_SHOT_FFMPEG_DIAGNOSTICS_EXTERNAL_SINK)
+    target_include_directories(snow_shot_media_module PRIVATE include src)
+    target_link_libraries(snow_shot_media_module PRIVATE
+        Qt6::Core Qt6::Gui PkgConfig::SNOW_SHOT_FFMPEG)
+    add_library(snow_shot_recording_module SHARED
+        src/platform/linux/recordingmodule_exports.cpp)
+    set_target_properties(snow_shot_recording_module PROPERTIES
+        OUTPUT_NAME snow_shot_recording
+        AUTOMOC OFF AUTORCC OFF AUTOUIC OFF)
+    target_include_directories(snow_shot_recording_module PRIVATE
+        include "${SNOW_SHOT_CAPTURE_CRATES_DIR}/crates/snow-recording-c/include")
+    target_link_libraries(snow_shot_recording_module PRIVATE
+        snow_recording_pic PkgConfig::SNOW_SHOT_FFMPEG)
+    add_library(snow_shot_qr_module SHARED
+        src/presentation/ocr/screenshotqrrecognitionservice.cpp
+        src/presentation/ocr/screenshotqrrecognitionservice_p.h
+        include/snow_shot/presentation/screenshotqrrecognitionservice.h
+        src/platform/linux/qrmodule_exports.cpp)
+    set_target_properties(snow_shot_qr_module PROPERTIES
+        OUTPUT_NAME snow_shot_qr
+        AUTOMOC ON AUTORCC OFF AUTOUIC OFF)
+    target_include_directories(snow_shot_qr_module PRIVATE include src)
+    target_link_libraries(snow_shot_qr_module PRIVATE
+        Qt6::Core Qt6::Gui snow_canvas_image snow_shot_runtime_activity
+        opencv_wechat_qrcode opencv_objdetect)
+    install(TARGETS snow_shot_media_module snow_shot_qr_module snow_shot_recording_module
+        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR}
+        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR}
+    )
+    target_link_libraries(snow_shot PRIVATE PkgConfig::SNOW_SHOT_PIPEWIRE)
+    if(SNOW_SHOT_BUILD_TESTS)
+        add_executable(snow-shot-screen-recording-encoder-tests
+            tests/screen_recording_encoder_tests.cpp
+            src/presentation/recording/screenrecordingencoder.cpp
+            include/snow_shot/presentation/recording/screenrecordingencoder.h
+            src/presentation/recording/screenrecordingencoderworker_p.h)
+        set_target_properties(snow-shot-screen-recording-encoder-tests PROPERTIES AUTOMOC ON)
+        target_link_libraries(snow-shot-screen-recording-encoder-tests PRIVATE
+            Qt6::Core Qt6::Gui PkgConfig::SNOW_SHOT_FFMPEG)
+        add_test(NAME snow-shot-screen-recording-encoder-tests
+            COMMAND snow-shot-screen-recording-encoder-tests)
+        set_tests_properties(snow-shot-screen-recording-encoder-tests PROPERTIES
+            LABELS "unit" TIMEOUT 60)
+        add_executable(snow-shot-webcam-capture-tests
+            tests/webcam_capture_tests.cpp
+            src/presentation/recording/webcamcapture.cpp
+            src/presentation/recording/webcamcomposite.cpp
+            include/snow_shot/presentation/recording/webcamcapture.h)
+        set_target_properties(snow-shot-webcam-capture-tests PROPERTIES AUTOMOC ON)
+        target_include_directories(snow-shot-webcam-capture-tests PRIVATE include)
+        target_link_libraries(snow-shot-webcam-capture-tests PRIVATE
+            Qt6::Core Qt6::Gui PkgConfig::SNOW_SHOT_FFMPEG)
+        add_test(NAME snow-shot-webcam-capture-tests
+            COMMAND snow-shot-webcam-capture-tests)
+        set_tests_properties(snow-shot-webcam-capture-tests PROPERTIES
+            LABELS "unit" TIMEOUT 60)
+        add_executable(snow-shot-media-module-loader-tests
+            tests/media_module_loader_tests.cpp
+            src/platform/linux/mediamodule.cpp
+            src/platform/linux/recordingmodule.cpp
+            include/snow_shot/media/mediamodule.h
+            include/snow_shot/presentation/screenshotqrrecognitionservice.h)
+        set_target_properties(snow-shot-media-module-loader-tests PROPERTIES AUTOMOC ON)
+        target_include_directories(snow-shot-media-module-loader-tests PRIVATE
+            include "${SNOW_SHOT_CAPTURE_CRATES_DIR}/crates/snow-recording-c/include")
+        target_link_libraries(snow-shot-media-module-loader-tests PRIVATE
+            Qt6::Core Qt6::Gui snow_shot_diagnostics)
+        add_dependencies(snow-shot-media-module-loader-tests
+            snow_shot_media_module snow_shot_qr_module snow_shot_recording_module)
+        add_test(NAME snow-shot-media-module-loader-tests
+            COMMAND snow-shot-media-module-loader-tests)
+        set_tests_properties(snow-shot-media-module-loader-tests PROPERTIES
+            LABELS "unit" TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        add_executable(snow-shot-recording-trim-dialog-tests
+            tests/recording_trim_dialog_tests.cpp
+            src/presentation/recording/recordingtrimdialog.cpp
+            src/presentation/recording/recordingtrimdialog.h
+            src/platform/linux/mediamodule.cpp
+            include/snow_shot/media/mediamodule.h)
+        set_target_properties(snow-shot-recording-trim-dialog-tests PROPERTIES AUTOMOC ON)
+        target_include_directories(snow-shot-recording-trim-dialog-tests PRIVATE include)
+        target_link_libraries(snow-shot-recording-trim-dialog-tests PRIVATE
+            Qt6::Core Qt6::Gui Qt6::Widgets snow_shot_diagnostics)
+        add_dependencies(snow-shot-recording-trim-dialog-tests snow_shot_media_module)
+        add_test(NAME snow-shot-recording-trim-dialog-tests
+            COMMAND snow-shot-recording-trim-dialog-tests)
+        set_tests_properties(snow-shot-recording-trim-dialog-tests PROPERTIES
+            LABELS "unit" TIMEOUT 120 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        add_executable(snow-shot-recording-trim-tests
+            tests/recording_trim_tests.cpp
+            src/presentation/recording/recordingtrimjob.cpp
+                src/presentation/recording/recordingtrimjobworker_p.h
+            src/presentation/recording/screenrecordingencoder.cpp
+            include/snow_shot/presentation/recording/screenrecordingencoder.h
+            src/presentation/recording/screenrecordingencoderworker_p.h)
+        set_target_properties(snow-shot-recording-trim-tests PROPERTIES AUTOMOC ON)
+        target_include_directories(snow-shot-recording-trim-tests PRIVATE include)
+        target_link_libraries(snow-shot-recording-trim-tests PRIVATE
+            Qt6::Core Qt6::Gui PkgConfig::SNOW_SHOT_FFMPEG)
+        add_test(NAME snow-shot-recording-trim-tests
+            COMMAND snow-shot-recording-trim-tests)
+        set_tests_properties(snow-shot-recording-trim-tests PROPERTIES
+            LABELS "unit" TIMEOUT 90)
+        add_executable(snow-shot-portal-frame-crop-tests
+            tests/portal_frame_crop_tests.cpp
+            src/presentation/recording/portalframecrop_p.h)
+        target_include_directories(snow-shot-portal-frame-crop-tests PRIVATE
+            include src/presentation/recording)
+        target_link_libraries(snow-shot-portal-frame-crop-tests PRIVATE
+            Qt6::Core Qt6::Gui)
+        add_test(NAME snow-shot-portal-frame-crop-tests
+            COMMAND snow-shot-portal-frame-crop-tests)
+        set_tests_properties(snow-shot-portal-frame-crop-tests PROPERTIES
+            LABELS "unit" TIMEOUT 30)
+        add_executable(snow-shot-portal-image-split-tests
+            tests/portal_image_split_tests.cpp
+            src/presentation/capture/portalimagesplit_p.h)
+        target_include_directories(snow-shot-portal-image-split-tests PRIVATE
+            src/presentation/capture)
+        target_link_libraries(snow-shot-portal-image-split-tests PRIVATE Qt6::Core)
+        add_test(NAME snow-shot-portal-image-split-tests
+            COMMAND snow-shot-portal-image-split-tests)
+        set_tests_properties(snow-shot-portal-image-split-tests PROPERTIES
+            LABELS "unit" TIMEOUT 30)
+        add_executable(snow-shot-linux-memory-optimization-tests
+            tests/linux_memory_optimization_tests.cpp)
+        target_include_directories(snow-shot-linux-memory-optimization-tests PRIVATE include)
+        target_link_libraries(snow-shot-linux-memory-optimization-tests PRIVATE
+            snow_shot_memory_optimization Qt6::Gui)
+        add_test(NAME snow-shot-linux-memory-optimization-tests
+            COMMAND snow-shot-linux-memory-optimization-tests)
+        set_tests_properties(snow-shot-linux-memory-optimization-tests PROPERTIES
+            LABELS "unit" TIMEOUT 45 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        add_executable(snow-shot-record-input-overlay-tests
+            tests/record_input_overlay_tests.cpp
+            src/presentation/recording/recordinputoverlay.cpp
+            src/platform/linux/x11inputmonitor.cpp
+            src/platform/linux/x11inputmonitor_p.h
+            src/platform/linux/x11input.cpp
+            include/snow_shot/presentation/recording/recordinputoverlay.h)
+        set_target_properties(snow-shot-record-input-overlay-tests PROPERTIES AUTOMOC ON)
+        target_include_directories(snow-shot-record-input-overlay-tests PRIVATE include)
+        target_link_libraries(snow-shot-record-input-overlay-tests PRIVATE
+            Qt6::Core Qt6::Gui Qt6::DBus X11::X11)
+        add_test(NAME snow-shot-record-input-overlay-tests
+            COMMAND snow-shot-record-input-overlay-tests)
+        set_tests_properties(snow-shot-record-input-overlay-tests PROPERTIES
+            LABELS "unit" TIMEOUT 30 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        find_program(SNOW_SHOT_DBUS_RUN_SESSION dbus-run-session)
+        if(SNOW_SHOT_DBUS_RUN_SESSION)
+            add_executable(snow-shot-linux-screen-recording-tests
+                tests/linux_screen_recording_tests.cpp
+                src/presentation/recording/linuxscreenrecording.cpp
+                src/presentation/recording/recordinputoverlay.cpp
+                src/presentation/recording/webcamcapture.cpp
+                src/presentation/recording/webcamcomposite.cpp
+                src/presentation/recording/screenrecordingencoder.cpp
+                include/snow_shot/presentation/recording/screenrecordingencoder.h
+                src/presentation/recording/screenrecordingencoderworker_p.h
+                src/platform/linux/mediamodule.cpp
+                src/platform/linux/x11inputmonitor.cpp
+                src/platform/linux/x11inputmonitor_p.h
+                src/platform/linux/x11input.cpp
+                include/snow_shot/media/mediamodule.h
+                include/snow_shot/presentation/recording/linuxscreenrecording.h
+                include/snow_shot/presentation/recording/recordinputoverlay.h
+                include/snow_shot/presentation/recording/webcamcapture.h
+                src/platform/linux/kwinscreenshotbackend.cpp
+                src/platform/linux/kwinwindowstacking.cpp
+                src/platform/linux/portalscreencast.cpp
+                src/platform/linux/portalrequest_p.h
+                include/snow_shot/platform/linux/portalscreencast.h)
+            set_target_properties(snow-shot-linux-screen-recording-tests PROPERTIES AUTOMOC ON)
+            target_include_directories(snow-shot-linux-screen-recording-tests PRIVATE include)
+            target_link_libraries(snow-shot-linux-screen-recording-tests PRIVATE
+                Qt6::Core Qt6::Gui Qt6::Widgets Qt6::DBus X11::X11
+                PkgConfig::SNOW_SHOT_FFMPEG PkgConfig::SNOW_SHOT_PIPEWIRE snow_shot_diagnostics)
+            add_test(NAME snow-shot-linux-screen-recording-tests
+                COMMAND ${SNOW_SHOT_DBUS_RUN_SESSION} --
+                    $<TARGET_FILE:snow-shot-linux-screen-recording-tests>)
+            set_tests_properties(snow-shot-linux-screen-recording-tests PROPERTIES
+                LABELS "unit" TIMEOUT 90 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+            add_executable(snow-shot-portal-screencast-tests
+                tests/portal_screencast_tests.cpp
+                src/platform/linux/portalscreencast.cpp
+                src/platform/linux/portalrequest_p.h
+                include/snow_shot/platform/linux/portalscreencast.h)
+            set_target_properties(snow-shot-portal-screencast-tests PROPERTIES AUTOMOC ON)
+            target_include_directories(snow-shot-portal-screencast-tests PRIVATE include)
+            target_link_libraries(snow-shot-portal-screencast-tests PRIVATE
+                Qt6::Core Qt6::Gui Qt6::DBus PkgConfig::SNOW_SHOT_PIPEWIRE)
+            add_test(NAME snow-shot-portal-screencast-tests
+                COMMAND ${SNOW_SHOT_DBUS_RUN_SESSION} --
+                    $<TARGET_FILE:snow-shot-portal-screencast-tests>)
+            set_tests_properties(snow-shot-portal-screencast-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60)
+            add_executable(snow-shot-portal-global-shortcut-tests
+                tests/portal_global_shortcut_tests.cpp
+                src/platform/linux/globalshortcutbackend.cpp
+                src/platform/linux/kglobalaccelsignalreceiver_p.h
+                src/platform/linux/portalglobalshortcutreceiver_p.h
+                src/platform/linux/portalglobalshortcuttypes_p.h
+                src/platform/linux/shortcutkeynames_p.h
+                src/platform/linux/x11globalshortcutbackend.cpp
+                src/platform/linux/x11globalshortcutbackend_p.h)
+            set_target_properties(snow-shot-portal-global-shortcut-tests PROPERTIES AUTOMOC ON)
+            target_include_directories(snow-shot-portal-global-shortcut-tests PRIVATE
+                include src/presentation/services src/platform/linux)
+            target_link_libraries(snow-shot-portal-global-shortcut-tests PRIVATE
+                Qt6::Core Qt6::Gui Qt6::DBus X11::X11)
+            add_test(NAME snow-shot-portal-global-shortcut-tests
+                COMMAND ${SNOW_SHOT_DBUS_RUN_SESSION} --
+                    $<TARGET_FILE:snow-shot-portal-global-shortcut-tests>)
+            set_tests_properties(snow-shot-portal-global-shortcut-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+            add_executable(snow-shot-portal-screenshot-tests
+                tests/portal_screenshot_tests.cpp
+                src/platform/linux/portalscreenshot.cpp
+                src/platform/linux/portalrequest_p.h
+                include/snow_shot/platform/linux/portalscreenshot.h)
+            set_target_properties(snow-shot-portal-screenshot-tests PROPERTIES AUTOMOC ON)
+            target_include_directories(snow-shot-portal-screenshot-tests PRIVATE
+                include src/platform/linux)
+            target_link_libraries(snow-shot-portal-screenshot-tests PRIVATE
+                Qt6::Core Qt6::Gui Qt6::DBus)
+            add_test(NAME snow-shot-portal-screenshot-tests
+                COMMAND ${SNOW_SHOT_DBUS_RUN_SESSION} --
+                    $<TARGET_FILE:snow-shot-portal-screenshot-tests>)
+            set_tests_properties(snow-shot-portal-screenshot-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+        endif()
+        find_program(SNOW_SHOT_XVFB_RUN xvfb-run)
+        if(SNOW_SHOT_XVFB_RUN)
+            add_executable(snow-shot-x11-global-shortcut-tests
+                tests/x11_global_shortcut_tests.cpp
+                src/platform/linux/x11globalshortcutbackend.cpp
+                src/platform/linux/x11globalshortcutbackend_p.h
+                src/platform/linux/shortcutkeynames_p.h)
+            target_include_directories(snow-shot-x11-global-shortcut-tests PRIVATE
+                include src/presentation/services src/platform/linux)
+            target_link_libraries(snow-shot-x11-global-shortcut-tests PRIVATE
+                Qt6::Core Qt6::Gui X11::X11 ${CMAKE_DL_LIBS})
+            add_test(NAME snow-shot-x11-global-shortcut-tests
+                COMMAND ${SNOW_SHOT_XVFB_RUN} -a
+                    $<TARGET_FILE:snow-shot-x11-global-shortcut-tests>)
+            set_tests_properties(snow-shot-x11-global-shortcut-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=xcb")
+            add_executable(snow-shot-x11-screenshot-tests
+                tests/x11_screenshot_tests.cpp
+                src/platform/linux/x11screenshot.cpp
+                include/snow_shot/platform/linux/x11screenshot.h)
+            target_include_directories(snow-shot-x11-screenshot-tests PRIVATE include)
+            target_link_libraries(snow-shot-x11-screenshot-tests PRIVATE
+                Qt6::Core Qt6::Gui X11::X11)
+            add_test(NAME snow-shot-x11-screenshot-tests
+                COMMAND ${SNOW_SHOT_XVFB_RUN} -a
+                    $<TARGET_FILE:snow-shot-x11-screenshot-tests>)
+            set_tests_properties(snow-shot-x11-screenshot-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=xcb")
+            add_executable(snow-shot-x11-backends-tests
+                tests/x11_backends_tests.cpp
+                src/platform/linux/x11input.cpp
+                src/platform/linux/x11input_p.h
+                src/platform/linux/x11inputmonitor.cpp
+                src/platform/linux/x11inputmonitor_p.h
+                src/platform/linux/x11screenshot.cpp
+                include/snow_shot/platform/linux/x11screenshot.h
+                src/platform/linux/x11windowshape.cpp
+                src/platform/linux/x11windowshape_p.h
+                src/platform/linux/scrollinput.cpp)
+            target_include_directories(snow-shot-x11-backends-tests PRIVATE
+                include src src/platform/linux)
+            target_link_libraries(snow-shot-x11-backends-tests PRIVATE
+                Qt6::Widgets X11::X11 ${CMAKE_DL_LIBS})
+            add_test(NAME snow-shot-x11-backends-tests
+                COMMAND ${SNOW_SHOT_XVFB_RUN} -a
+                    $<TARGET_FILE:snow-shot-x11-backends-tests>)
+            set_tests_properties(snow-shot-x11-backends-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=xcb"
+                SKIP_RETURN_CODE 77)
+            add_executable(snow-shot-x11-global-mouse-tests
+                tests/x11_global_mouse_tests.cpp)
+            target_include_directories(snow-shot-x11-global-mouse-tests PRIVATE
+                include src src/platform/linux)
+            target_link_libraries(snow-shot-x11-global-mouse-tests PRIVATE
+                snow_shot_global_mouse X11::X11 ${CMAKE_DL_LIBS})
+            add_test(NAME snow-shot-x11-global-mouse-tests
+                COMMAND ${SNOW_SHOT_XVFB_RUN} -a
+                    $<TARGET_FILE:snow-shot-x11-global-mouse-tests>)
+            set_tests_properties(snow-shot-x11-global-mouse-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60 ENVIRONMENT "QT_QPA_PLATFORM=xcb"
+                SKIP_RETURN_CODE 77)
+            add_executable(snow-shot-x11-scrolling-source-tests
+                tests/x11_scrolling_source_tests.cpp
+                src/presentation/capture/screenshotscrollingnativesource.cpp
+                src/platform/linux/kwinscreenshotbackend.cpp
+                src/platform/linux/x11screenshot.cpp
+                include/snow_shot/platform/linux/x11screenshot.h)
+            target_include_directories(snow-shot-x11-scrolling-source-tests PRIVATE
+                include src src/presentation/capture src/platform/linux
+                "${SNOW_SHOT_CAPTURE_CRATES_DIR}/crates/snow-capture-c/include")
+            target_link_libraries(snow-shot-x11-scrolling-source-tests PRIVATE
+                Qt6::Widgets Qt6::DBus X11::X11 snow_shot_diagnostics)
+            foreach(_capture_test_function IN ITEMS stream_create_region stream_receive
+                    stream_stop stream_destroy stream_stats stream_set_target_fps
+                    stream_frame_info stream_frame_release last_error_message)
+                target_compile_definitions(snow-shot-x11-scrolling-source-tests PRIVATE
+                    "snow_capture_${_capture_test_function}=snow_test_capture_${_capture_test_function}")
+            endforeach()
+            add_test(NAME snow-shot-x11-scrolling-source-tests
+                COMMAND ${SNOW_SHOT_XVFB_RUN} -a
+                    $<TARGET_FILE:snow-shot-x11-scrolling-source-tests>)
+            set_tests_properties(snow-shot-x11-scrolling-source-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60
+                ENVIRONMENT "QT_QPA_PLATFORM=xcb;DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/snow-shot-test-no-bus"
+                SKIP_RETURN_CODE 77)
+            add_executable(snow-shot-x11-record-overlay-tests
+                tests/x11_record_overlay_tests.cpp
+                src/presentation/recording/recordinputoverlay.cpp
+                src/platform/linux/x11inputmonitor.cpp
+                src/platform/linux/x11inputmonitor_p.h
+                src/platform/linux/x11input.cpp
+                include/snow_shot/presentation/recording/recordinputoverlay.h)
+            set_target_properties(snow-shot-x11-record-overlay-tests PROPERTIES AUTOMOC ON)
+            target_include_directories(snow-shot-x11-record-overlay-tests PRIVATE
+                include src src/platform/linux)
+            target_link_libraries(snow-shot-x11-record-overlay-tests PRIVATE
+                Qt6::Gui Qt6::DBus X11::X11)
+            add_test(NAME snow-shot-x11-record-overlay-tests
+                COMMAND ${SNOW_SHOT_XVFB_RUN} -a
+                    $<TARGET_FILE:snow-shot-x11-record-overlay-tests>)
+            set_tests_properties(snow-shot-x11-record-overlay-tests PROPERTIES
+                LABELS "unit" TIMEOUT 60
+                ENVIRONMENT "QT_QPA_PLATFORM=xcb;DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/snow-shot-test-no-bus"
+                SKIP_RETURN_CODE 77)
+        endif()
     endif()
 endif()
 

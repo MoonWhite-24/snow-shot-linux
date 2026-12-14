@@ -143,9 +143,16 @@ struct ClipboardObservation {
             clipboard = target;
             const auto platform = QGuiApplication::platformName();
             native = platform == QStringLiteral("windows") || platform == QStringLiteral("cocoa");
-            if (!native)
+            // Wayland clipboard managers and compositor selection offers churn Qt's
+            // dataChanged counter without a user-visible clipboard replacement, which
+            // would abort every delayed screenshot publication. Request ordering
+            // (publicationSuperseded) still protects against late commits.
+            const bool trackQtRevision =
+                !native && !platform.startsWith(QStringLiteral("wayland"));
+            if (trackQtRevision) {
                 QObject::connect(target, &QClipboard::dataChanged, target,
                                  [this] { ++qtRevision; });
+            }
         }
         request = id;
         cancelled = false;

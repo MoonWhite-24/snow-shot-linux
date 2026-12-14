@@ -1,7 +1,7 @@
 #include "snow_draw_engine_qt/snow_canvas_image.h"
 #include "snow_shot/platform/applicationqos.h"
 #include "snow_shot/runtime/runtimeactivitytracker.h"
-#include "snow_shot/presentation/screenshotqrrecognitionservice.h"
+#include "screenshotqrrecognitionservice_p.h"
 
 #include <opencv2/core.hpp>
 #include <opencv2/objdetect.hpp>
@@ -101,6 +101,27 @@ BarcodeDecoders loadDecoders(const QString& modelsDirectoryPath) {
         readModelFile(modelsDirectory, QStringLiteral("detect.caffemodel"), detectorCaffeModel) &&
         readModelFile(modelsDirectory, QStringLiteral("sr.prototxt"), superResolutionPrototxt) &&
         readModelFile(modelsDirectory, QStringLiteral("sr.caffemodel"), superResolutionCaffeModel);
+#if CV_VERSION_MAJOR < 5
+    // OpenCV 4.x WeChatQRCode accepts model file paths, not in-memory byte buffers.
+    // The models already live on disk in modelsDirectory; pass the paths directly.
+    const QString detectorPath = modelsDirectory.filePath(QStringLiteral("detect.prototxt"));
+    const QString detectorModelPath = modelsDirectory.filePath(QStringLiteral("detect.caffemodel"));
+    const QString srPath = modelsDirectory.filePath(QStringLiteral("sr.prototxt"));
+    const QString srModelPath = modelsDirectory.filePath(QStringLiteral("sr.caffemodel"));
+    if (QFile::exists(detectorPath) && QFile::exists(detectorModelPath) && QFile::exists(srPath) &&
+        QFile::exists(srModelPath)) {
+        try {
+            created.qr = cv::makePtr<cv::wechat_qrcode::WeChatQRCode>(
+                detectorPath.toStdString(), detectorModelPath.toStdString(), srPath.toStdString(),
+                srModelPath.toStdString());
+        } catch (const std::exception& exception) {
+            qWarning() << "Failed to load the WeChat QR models:" << exception.what();
+            created.loadError = recognitionModelsMissingMessage();
+        }
+    } else {
+        created.loadError = recognitionModelsMissingMessage();
+    }
+#else
     if (modelsReadable) {
         try {
             created.qr = cv::makePtr<cv::wechat_qrcode::WeChatQRCode>(
@@ -113,6 +134,7 @@ BarcodeDecoders loadDecoders(const QString& modelsDirectoryPath) {
     } else {
         created.loadError = recognitionModelsMissingMessage();
     }
+#endif
     return created;
 }
 
@@ -566,3 +588,19 @@ void ScreenshotQrRecognitionService::endRecognitionSession(QObject* session) {
 void ScreenshotQrRecognitionService::endAutomaticRecognitionSession() {
     m_impl->endAutomaticRecognitionSession();
 }
+
+std::unique_ptr<ScreenshotQrRecognitionPort>
+createScreenshotQrRecognitionServiceImpl(QObject* parent, const QString& modelsDirectory,
+                                         int idleTimeoutMilliseconds) {
+    return std::make_unique<ScreenshotQrRecognitionService>(parent, modelsDirectory,
+                                                            idleTimeoutMilliseconds);
+}
+
+#if !defined(Q_OS_LINUX)
+std::unique_ptr<ScreenshotQrRecognitionPort>
+createScreenshotQrRecognitionService(QObject* parent, const QString& modelsDirectory,
+                                     int idleTimeoutMilliseconds) {
+    return createScreenshotQrRecognitionServiceImpl(parent, modelsDirectory,
+                                                    idleTimeoutMilliseconds);
+}
+#endif

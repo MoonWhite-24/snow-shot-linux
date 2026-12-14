@@ -939,6 +939,10 @@ so every moment on screen can be expressed clearly and shared easily</source>
             <translation>新增群組</translation>
         </message>
         <message>
+            <source>Trim recording…</source>
+            <translation>裁剪錄製…</translation>
+        </message>
+        <message>
             <source>Window group: %1</source>
             <translation>視窗群組：%1</translation>
         </message>
@@ -999,6 +1003,10 @@ so every moment on screen can be expressed clearly and shared easily</source>
         <message>
             <source>The selected file path is invalid</source>
             <translation>所選檔案的路徑無效</translation>
+        </message>
+        <message>
+            <source>Unable to create the recording directory</source>
+            <translation>無法建立錄製目錄</translation>
         </message>
         <message>
             <source>Your settings could not be saved. Please retry before updating</source>

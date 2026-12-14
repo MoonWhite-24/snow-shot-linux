@@ -72,10 +72,12 @@ class ScreenshotSelectionToolbarWidget final : public QWidget {
         EffectWidth,
     };
 
+    bool event(QEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
     void changeEvent(QEvent* event) override;
     void hideEvent(QHideEvent* event) override;
     void showEvent(QShowEvent* event) override;
+    void moveEvent(QMoveEvent* event) override;
     void paintEvent(QPaintEvent* event) override;
 
     static Qt::CursorShape cursorShapeForField(Field field);
@@ -111,11 +113,14 @@ class ScreenshotSelectionToolbarWidget final : public QWidget {
     bool selectionInputEnabled() const;
     void updateWindowSize();
     QPoint contentOffset() const;
+    void configureLayerShell();
+    void updateLayerShellMargins();
 
     ScreenshotSelectionToolbarCommandSink& m_commands;
     QWidget* m_panel = nullptr;
     QLabel* m_xLabel = nullptr;
     QLabel* m_yLabel = nullptr;
+    bool m_layerShellConfigured = false;
     bool m_selectionEditable = true;
     bool m_selectionResizable = true;
     bool m_pointerInteractionEnabled = true;

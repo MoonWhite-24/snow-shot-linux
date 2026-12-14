@@ -960,6 +960,10 @@ struct ScreenshotController::Impl final : public ScreenshotToolbarCommandSink,
     ScreenshotUiPreferences m_uiPreferences;
     ScreenshotGuideVisibilityState m_guideVisibility;
     std::function<bool(bool, bool, bool, bool)> m_recordingPermissionCheck;
+#ifdef Q_OS_LINUX
+    std::function<void(const QRect&, bool)> m_linuxRecordingStarter;
+    bool m_linuxRecordingCopy = false;
+#endif
 #ifdef Q_OS_MACOS
     std::optional<snow_shot::presentation::AppPermissionSnapshot> m_recordingPreviewPermissions;
 #endif
@@ -1663,7 +1667,7 @@ bool ScreenshotController::Impl::ensureRecognitionFeature() {
     }
 #if SNOW_SHOT_ENABLE_QR_RECOGNITION
     if (!m_qrRecognition)
-        m_qrRecognition = std::make_unique<ScreenshotQrRecognitionService>(&owner);
+        m_qrRecognition = createScreenshotQrRecognitionService(&owner);
 #endif
 #if SNOW_SHOT_ENABLE_TABLE_RECOGNITION || SNOW_SHOT_ENABLE_LATEX_RECOGNITION ||                    \
     SNOW_SHOT_ENABLE_IMAGE_CONVERSION || SNOW_SHOT_ENABLE_TEXT_TRANSLATION
@@ -6703,6 +6707,33 @@ bool ScreenshotController::Impl::prepareHistoryCandidate(
 void ScreenshotController::Impl::startScreenRecording() {
     m_selection.setSelectionRect(m_selection.normalizedSelection());
     deactivateRecognition();
+#ifdef Q_OS_LINUX
+    if (m_linuxRecordingStarter) {
+        const bool copyOnStop = m_linuxRecordingCopy;
+        m_linuxRecordingCopy = false;
+        snow_shot::presentation::recording::startScreenshotRecording(
+            m_selection.pixelSelection(), m_geometry.canvasOrigin(),
+            {owner, [this]() { return static_cast<bool>(m_linuxRecordingStarter); },
+             [this]() { static_cast<void>(stopScrollingCapture(false)); },
+             [this]() { static_cast<void>(resetCanvasEditingState()); },
+             [this]() { invalidateRecognitionSession(); },
+             [this]() {
+                 emit owner.captureActivityChanged(QStringLiteral("recording-transition"), true);
+                 m_captureWorkflow->cancelCapture(ScreenshotCaptureFocusDisposition::KeepCurrent);
+             },
+             [this]() {
+                 if (m_historyService != nullptr) {
+                     m_historyService->resetCaptureNavigation();
+                 }
+             },
+             [this, copyOnStop](const QRect& recordingRegion) {
+                 if (m_linuxRecordingStarter)
+                     m_linuxRecordingStarter(recordingRegion, copyOnStop);
+                 emit owner.captureActivityChanged(QStringLiteral("recording-transition"), false);
+             }});
+        return;
+    }
+#endif
     snow_shot::presentation::recording::startScreenshotRecording(
         m_selection.pixelSelection(), m_geometry.canvasOrigin(),
         {owner, [this]() { return ensureRecordingFeature(); },
@@ -7426,7 +7457,9 @@ void ScreenshotController::Impl::startAutomaticQrRecognition() {
     cancelScheduledAutomaticQrRecognition();
     m_qrScannedSession = m_captureState.sessionId;
     if (!m_qrRecognition)
-        m_qrRecognition = std::make_unique<ScreenshotQrRecognitionService>(&owner);
+        m_qrRecognition = createScreenshotQrRecognitionService(&owner);
+    if (!m_qrRecognition)
+        return;
     if (!m_qrController) {
         m_qrController = std::make_unique<ScreenshotQrController>(
             *m_qrRecognition, ScreenshotQrController::Actions{{}, [this] { cancelCapture(); }},
@@ -7664,6 +7697,15 @@ void ScreenshotController::restoreActivePinnedGroupWindows() {
 bool ScreenshotController::captureAvailable() const {
     return m_impl->canBeginCapture();
 }
+#ifdef Q_OS_LINUX
+void ScreenshotController::setLinuxRecordingStarter(LinuxRecordingStarter starter) {
+    m_impl->m_linuxRecordingStarter = std::move(starter);
+}
+void ScreenshotController::beginLinuxRecordingSelection(bool copyOnStop) {
+    m_impl->m_linuxRecordingCopy = copyOnStop;
+    captureAndStartScreenRecording();
+}
+#endif
 
 #ifdef Q_OS_MACOS
 void ScreenshotController::setCaptureBackgroundWindow(QWidget* window) {

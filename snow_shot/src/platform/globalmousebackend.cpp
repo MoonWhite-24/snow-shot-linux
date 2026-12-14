@@ -8,14 +8,17 @@ std::unique_ptr<GlobalMouseBackend> createWindowsGlobalMouseBackend();
 #ifdef Q_OS_MACOS
 std::unique_ptr<GlobalMouseBackend> createMacOSGlobalMouseBackend();
 #endif
+#ifdef Q_OS_LINUX
+std::unique_ptr<GlobalMouseBackend> createLinuxGlobalMouseBackend();
+#endif
 
 namespace {
 class UnsupportedGlobalMouseBackend final : public GlobalMouseBackend {
   public:
-    void start(Handler, FailureHandler failure) override {
-        if (failure) {
-            failure(0);
-        }
+    void start(Handler, FailureHandler) override {
+        // No low-level global mouse hook exists on this platform. The permission
+        // state already reports Unavailable; raising a failure here would show a
+        // startup notification for an optional feature.
     }
     void stop() override {}
     void configure(const GlobalMouseConfiguration&) override {}
@@ -32,6 +35,8 @@ std::unique_ptr<GlobalMouseBackend> createGlobalMouseBackend() {
     return createWindowsGlobalMouseBackend();
 #elif defined(Q_OS_MACOS)
     return createMacOSGlobalMouseBackend();
+#elif defined(Q_OS_LINUX)
+    return createLinuxGlobalMouseBackend();
 #else
     return std::make_unique<UnsupportedGlobalMouseBackend>();
 #endif

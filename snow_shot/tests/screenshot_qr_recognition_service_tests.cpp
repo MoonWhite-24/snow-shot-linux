@@ -1,4 +1,4 @@
-#include "snow_shot/presentation/screenshotqrrecognitionservice.h"
+#include "../src/presentation/ocr/screenshotqrrecognitionservice_p.h"
 #include "qrrecognitionfixture.h"
 
 #include <QCoreApplication>

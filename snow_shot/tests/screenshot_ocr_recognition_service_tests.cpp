@@ -9,10 +9,13 @@
 #include <QElapsedTimer>
 #include <QEventLoop>
 #include <QFile>
+#include <QFont>
+#include <QGuiApplication>
 #include <QImage>
 #include <QFileInfo>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPainter>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTimer>
@@ -93,6 +96,16 @@ void stageSourceRuntime(const QString& directory) {
 #else
     require(QFile::copy(executable, destination.filePath(kWorkerName)),
             "the source OCR worker must be copied from the build target into the test fixture");
+#ifndef Q_OS_WIN
+    // QFile::copy does not preserve the executable bit, which the worker needs
+    // when the fixture is staged on Linux.
+    require(QFile::setPermissions(destination.filePath(kWorkerName),
+                                  QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                      QFileDevice::ExeOwner | QFileDevice::ReadGroup |
+                                      QFileDevice::ExeGroup | QFileDevice::ReadOther |
+                                      QFileDevice::ExeOther),
+            "the staged OCR worker must stay executable");
+#endif
 #endif
 }
 
@@ -352,6 +365,8 @@ void diskBackedEngineCompletesThroughTheQtWorker(bool managedRuntime = false) {
         const QDir applicationDir(QCoreApplication::applicationDirPath());
 #ifdef Q_OS_MACOS
         expectedProcess = applicationDir.filePath(kWorkerName);
+#elif defined(Q_OS_LINUX)
+        expectedProcess = applicationDir.filePath(QStringLiteral("snow-ocr-process"));
 #else
         QFile manifest(applicationDir.filePath(QStringLiteral("assets/ocr/asset-manifest.json")));
         require(manifest.open(QIODevice::ReadOnly), "the managed OCR manifest must be staged");
@@ -456,6 +471,56 @@ void diskBackedEngineCompletesThroughTheQtWorker(bool managedRuntime = false) {
                     5000),
                 "explicitly choosing the uncached model starts its download while OCR is idle");
     }
+}
+
+// Renders a synthetic text line and verifies the packaged worker actually
+// detects it. The exact wording is not asserted; the recognized text is
+// printed so platform-specific model behaviour remains diagnosable.
+void realTextImageIsRecognized() {
+    ScreenshotOcrRecognitionService service(sourceRuntimeOptions());
+    QImage image(960, 240, QImage::Format_ARGB32);
+    image.fill(Qt::white);
+    {
+        QPainter painter(&image);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setPen(Qt::black);
+        QFont font(QStringLiteral("DejaVu Sans"));
+        font.setPixelSize(96);
+        font.setBold(true);
+        painter.setFont(font);
+        painter.drawText(image.rect(), Qt::AlignCenter, QStringLiteral("HELLO WORLD 12345"));
+    }
+    QEventLoop loop;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    bool completed = false;
+    bool timedOut = false;
+    ScreenshotOcrRecognitionResult output;
+    QObject::connect(&timeout, &QTimer::timeout, &loop, [&]() {
+        timedOut = true;
+        loop.quit();
+    });
+    QObject receiver;
+    require(service.recognize({image, QRectF(QPointF(), QSizeF(image.size()))}, &receiver,
+                              [&](ScreenshotOcrRecognitionResult result) {
+                                  output = std::move(result);
+                                  completed = true;
+                                  loop.quit();
+                              }) != 0,
+            "a rendered text image should schedule recognition");
+    timeout.start(kRecognitionTimeoutMs);
+    loop.exec();
+    require(!timedOut && completed, "text recognition should complete within the timeout");
+    require(output.error.isEmpty(), "text recognition should not report an error");
+    require(output.presentation != nullptr && !output.presentation->lines.isEmpty(),
+            "a rendered text image should produce OCR lines");
+    QString text;
+    for (const auto& line : output.presentation->lines) {
+        if (!text.isEmpty())
+            text += u' ';
+        text += line.text;
+    }
+    std::cerr << "OCR text: " << text.toStdString() << '\n';
 }
 
 std::shared_ptr<ScreenshotOcrPresentation> filterPresentation(const QRect& selection) {
@@ -1164,7 +1229,16 @@ void paragraphOperationDoesNotRequireRecognitionModels() {
 void ocrProxyConfigurationTests();
 
 int main(int argc, char** argv) {
-    QCoreApplication application(argc, argv);
+    // Text rendering needs a font database, so this suite uses QGuiApplication.
+    // Headless hosts fall back to the offscreen platform explicitly.
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    if (qEnvironmentVariableIsEmpty("QT_QPA_PLATFORM") &&
+        !qEnvironmentVariableIsSet("DISPLAY") &&
+        !qEnvironmentVariableIsSet("WAYLAND_DISPLAY")) {
+        qputenv("QT_QPA_PLATFORM", "offscreen");
+    }
+#endif
+    QGuiApplication application(argc, argv);
     if (application.arguments().contains(QStringLiteral("--paragraph-only"))) {
         paragraphOperationDoesNotRequireRecognitionModels();
         return 0;
@@ -1204,6 +1278,7 @@ int main(int argc, char** argv) {
     renderOnlyWorkRunsOnTheOcrWorkerWithoutAnEngine(1, true);
     destructionStaysBoundedWhileRendersAreInFlight();
     diskBackedEngineCompletesThroughTheQtWorker();
+    realTextImageIsRecognized();
     residentRuntimeRebuildsWarmSessions();
     {
         oneEngineIsInitializedAfterReadyAndReused();

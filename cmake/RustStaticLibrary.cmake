@@ -131,7 +131,7 @@ function(snow_detect_rust_target out_var)
 endfunction()
 
 function(snow_add_rust_static_libraries batch_name)
-    set(options STRIP_MSVC_DIRECTIVES NO_DEFAULT_FEATURES)
+    set(options STRIP_MSVC_DIRECTIVES NO_DEFAULT_FEATURES PIC)
     set(oneValueArgs MANIFEST_DIR)
     set(multiValueArgs TARGETS PACKAGES OUTPUT_NAMES FEATURES)
     cmake_parse_arguments(SNOW_RUST "${options}" "${oneValueArgs}" "${multiValueArgs}" ${ARGN})
@@ -247,6 +247,24 @@ function(snow_add_rust_static_libraries batch_name)
         "FFMPEG_DIR=${SNOW_FFMPEG_ROOT}"
         "CARGO_TARGET_DIR=${SNOW_RUST_CARGO_TARGET_DIR}"
     )
+    if(SNOW_RUST_PIC AND UNIX AND NOT APPLE)
+        # Static archives linked into a shared module must be position
+        # independent, including C dependencies built by cc-rs.
+        list(APPEND _cargo_environment
+            "RUSTFLAGS=$ENV{RUSTFLAGS} -C relocation-model=pic"
+            "CFLAGS=$ENV{CFLAGS} -fPIC"
+            "CXXFLAGS=$ENV{CXXFLAGS} -fPIC")
+    endif()
+    if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND UNIX AND NOT APPLE)
+        # Debian libclang (used by bindgen) does not inherit GCC's internal
+        # include dir, so system headers like limits.h cannot be found.
+        execute_process(COMMAND "${CMAKE_CXX_COMPILER}" -print-file-name=include
+            OUTPUT_VARIABLE _snow_gcc_include OUTPUT_STRIP_TRAILING_WHITESPACE)
+        if(_snow_gcc_include AND EXISTS "${_snow_gcc_include}/limits.h")
+            list(APPEND _cargo_environment
+                "BINDGEN_EXTRA_CLANG_ARGS=-I${_snow_gcc_include}")
+        endif()
+    endif()
     snow_windows_rust_environment(_windows_cargo_environment "${SNOW_RUST_TARGET}")
     list(APPEND _cargo_environment ${_windows_cargo_environment})
     if(APPLE)
@@ -357,7 +375,7 @@ function(snow_add_rust_static_libraries batch_name)
 endfunction()
 
 function(snow_add_rust_static_library target_name)
-    set(options STRIP_MSVC_DIRECTIVES NO_DEFAULT_FEATURES)
+    set(options STRIP_MSVC_DIRECTIVES NO_DEFAULT_FEATURES PIC)
     set(oneValueArgs PACKAGE MANIFEST_DIR OUTPUT_NAME)
     cmake_parse_arguments(SNOW_RUST "${options}" "${oneValueArgs}" "FEATURES" ${ARGN})
 
@@ -375,6 +393,9 @@ function(snow_add_rust_static_library target_name)
     endif()
     if(SNOW_RUST_NO_DEFAULT_FEATURES)
         list(APPEND _options NO_DEFAULT_FEATURES)
+    endif()
+    if(SNOW_RUST_PIC)
+        list(APPEND _options PIC)
     endif()
     snow_add_rust_static_libraries("${target_name}_rust"
         MANIFEST_DIR "${SNOW_RUST_MANIFEST_DIR}"

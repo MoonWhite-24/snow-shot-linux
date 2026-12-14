@@ -109,7 +109,9 @@
     "RecordingTrimToolbar",
     "ScreenRecordingController",
     "ScreenRecordingSettingsDialog",
-    "ScreenRecordingToolbarWindow"
+    "ScreenRecordingToolbarWindow",
+    "snow_shot::presentation::recording::LinuxScreenRecorder",
+    "snow_shot::presentation::recording::RecordingTrimDialog"
   ],
   "recognition": [
     "OcrTextOptions",
@@ -161,7 +163,8 @@
     "snow_shot::presentation::ImageEditingWindow",
     "snow_shot::presentation::PinnedWindowGroupManager",
     "snow_shot::presentation::PinnedWindowSelectionController",
-    "snow_shot::presentation::WindowGroupSwitcherController"
+    "snow_shot::presentation::WindowGroupSwitcherController",
+    "history_page"
   ],
   "updates": [
     "UpdateErrors",

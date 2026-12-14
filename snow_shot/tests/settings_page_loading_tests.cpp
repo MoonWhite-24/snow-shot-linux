@@ -1719,6 +1719,11 @@ class SettingsTestShortcutBackend final : public snow_shot::presentation::Global
 };
 
 void pinWindowShortcutSettings(const settings::SettingsRegistry& registry) {
+#if !defined(Q_OS_WIN) && !defined(Q_OS_MACOS)
+    // ScreenshotPinWindowToScreen is only available on Windows and macOS, so the
+    // settings catalog omits its shortcut row on Linux.
+    Q_UNUSED(registry);
+#else
     using namespace snow_shot::presentation;
     constexpr auto action = GlobalShortcutAction::ScreenshotPinWindowToScreen;
     GlobalShortcutManager shortcuts(std::make_unique<SettingsTestShortcutBackend>(), nullptr,
@@ -1748,6 +1753,7 @@ void pinWindowShortcutSettings(const settings::SettingsRegistry& registry) {
                 stored.screenshotPinWindowToScreen().isEmpty() &&
                 button->text() == QStringLiteral("Not set"),
             "resetting Screenshot shortcuts restores the unset window pin shortcut");
+#endif
 }
 
 void selectedImagesSettings(const settings::SettingsRegistry& registry) {
@@ -2583,7 +2589,12 @@ void customizeWheelMenu(const settings::SettingsRegistry& registry,
         mime.setData(QStringLiteral("application/x-snow-shot-wheel-tool"),
                      QByteArray("-1\n") + addedTool.toUtf8());
         const auto target = geometry.itemCenter(15);
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
         QDragEnterEvent enter(target, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+#else
+        QDragEnterEvent enter(target.toPoint(), Qt::MoveAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
+#endif
         QCoreApplication::sendEvent(preview, &enter);
         require(enter.isAccepted(), "an empty outer sector accepts drag tracking");
         checkAppearance({.hovered = 15, .allowEmpty = true},
@@ -2601,7 +2612,12 @@ void customizeWheelMenu(const settings::SettingsRegistry& registry,
         QMimeData mime;
         mime.setData(QStringLiteral("application/x-snow-shot-wheel-tool"),
                      QByteArray::number(source) + '\n' + id.toUtf8());
+#if QT_VERSION >= QT_VERSION_CHECK(6, 9, 0)
         QDragEnterEvent enter(position, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
+#else
+        QDragEnterEvent enter(position.toPoint(), Qt::MoveAction, &mime, Qt::LeftButton,
+                              Qt::NoModifier);
+#endif
         QCoreApplication::sendEvent(target, &enter);
         QDropEvent event(position, Qt::MoveAction, &mime, Qt::LeftButton, Qt::NoModifier);
         QCoreApplication::sendEvent(target, &event);
@@ -2693,7 +2709,7 @@ void catalogResetsPreserveOtherSections(settings::SettingsRuntimeSession& sessio
     using Reset = settings::SettingsSectionReset;
     using Schema = snow_shot::storage::ConfigurationSchema;
     auto& configuration = snow_shot::storage::ApplicationStorage::instance().configuration();
-    const QVector<QPair<Reset, QString>> cases{
+    QVector<QPair<Reset, QString>> cases{
         {Reset::ScreenshotOutput, QStringLiteral("screenshot/image_quality")},
         {Reset::Tray, QStringLiteral("tray/enabled")},
         {Reset::ScreenRecordingInteraction,
@@ -2701,12 +2717,25 @@ void catalogResetsPreserveOtherSections(settings::SettingsRuntimeSession& sessio
         {Reset::ScreenRecordingOutput, QStringLiteral("screen_recording/video_filename_format")},
         {Reset::Translation, QStringLiteral("screenshot_translation/original_image_translation")},
     };
+#ifdef Q_OS_LINUX
+    // The Linux catalog hides the recording interaction section because those
+    // controls are not available there, so its fields are intentionally not
+    // registered and the section cannot be reset from the UI.
+    cases.removeIf(
+        [](const auto& entry) { return entry.first == Reset::ScreenRecordingInteraction; });
+#endif
     const QMap<QString, QJsonValue> customized{
-        {cases[0].second, 37},
-        {cases[1].second, !Schema::defaultValue(cases[1].second).toBool()},
-        {cases[2].second, !Schema::defaultValue(cases[2].second).toBool()},
-        {cases[3].second, QStringLiteral("CustomVideo_{YYYY}")},
-        {cases[4].second, !Schema::defaultValue(cases[4].second).toBool()},
+        {QStringLiteral("screenshot/image_quality"), 37},
+        {QStringLiteral("tray/enabled"),
+         !Schema::defaultValue(QStringLiteral("tray/enabled")).toBool()},
+        {QStringLiteral("screen_recording/notify_after_export_completes"),
+         !Schema::defaultValue(QStringLiteral("screen_recording/notify_after_export_completes"))
+              .toBool()},
+        {QStringLiteral("screen_recording/video_filename_format"),
+         QStringLiteral("CustomVideo_{YYYY}")},
+        {QStringLiteral("screenshot_translation/original_image_translation"),
+         !Schema::defaultValue(QStringLiteral("screenshot_translation/original_image_translation"))
+              .toBool()},
     };
     for (const auto& [reset, key] : cases) {
         require(configuration.setValues(customized), "customize independent settings sections");

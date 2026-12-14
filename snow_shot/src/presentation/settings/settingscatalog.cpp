@@ -1,3 +1,4 @@
+#include "../../qtcompat.h"
 #include "snow_shot/app/distribution.h"
 #include "snow_shot/presentation/settings/settingscatalog.h"
 #include "snow_shot/ocrtextoptions.h"
@@ -1210,7 +1211,7 @@ SettingsItemDefinition updateModeItem() {
             payload};
 }
 
-#ifndef Q_OS_MACOS
+#ifdef Q_OS_WIN
 SettingsItemDefinition screenshotApiModeItem() {
     SettingsSelectDefinition payload;
     payload.binding = SettingsSelectBinding::ScreenshotApiMode;
@@ -1232,7 +1233,9 @@ SettingsItemDefinition screenshotApiModeItem() {
         payload,
     };
 }
+#endif
 
+#ifndef Q_OS_MACOS
 SettingsItemDefinition screenRecordingApiModeItem() {
     SettingsSelectDefinition payload;
     payload.binding = SettingsSelectBinding::ScreenRecordingApiMode;
@@ -1251,7 +1254,9 @@ SettingsItemDefinition screenRecordingApiModeItem() {
         payload,
     };
 }
+#endif
 
+#ifdef Q_OS_WIN
 SettingsItemDefinition windowElementApiItem() {
     SettingsSelectDefinition payload;
     payload.binding = SettingsSelectBinding::WindowElementApi;
@@ -1837,7 +1842,7 @@ SettingsItemDefinition selectionResizeModeItem() {
         });
 }
 
-#ifndef Q_OS_MACOS
+#ifdef Q_OS_WIN
 SettingsItemDefinition screenshotRestoreOriginalScreenColorsItem() {
     return switchItem(
         QStringLiteral("screenshot.restore-original-screen-colors"),
@@ -2436,6 +2441,27 @@ QVector<SettingsItemDefinition> screenRecordingVideoItems() {
                         QStringLiteral("screen_recording/frame_rate"),
                         SettingsSelectBinding::ScreenRecordingFrameRate,
                         frameRateOptions({5, 10, 15, 24, 30, 60, 120, 83})),
+        fixedSelectItem(
+            QStringLiteral("screen-recording.target"),
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Recording target"),
+            QT_TRANSLATE_NOOP("SettingsCatalog",
+                              "Choose whether the recording captures a dragged area or a window "
+                              "picked from the desktop"),
+            QStringLiteral("screen_recording/target"), SettingsSelectBinding::ScreenRecordingTarget,
+            {{QStringLiteral("area"),
+              settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Selection area"))},
+             {QStringLiteral("window"),
+              settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Window"))}}),
+        fixedSelectItem(QStringLiteral("screen-recording.output-format"),
+                        QT_TRANSLATE_NOOP("SettingsCatalog", "Recording format"),
+                        QT_TRANSLATE_NOOP("SettingsCatalog",
+                                          "MP4 records video with audio; M4A records audio only"),
+                        QStringLiteral("screen_recording/linux_format"),
+                        SettingsSelectBinding::ScreenRecordingOutputFormat,
+                        {{QStringLiteral("mp4"),
+                          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "MP4 video"))},
+                         {QStringLiteral("m4a"),
+                          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "M4A audio"))}}),
         {QStringLiteral("screen-recording.video-quality"),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Video quality")),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Adjust MP4 quality and file size")),
@@ -2443,6 +2469,69 @@ QVector<SettingsItemDefinition> screenRecordingVideoItems() {
          QStringLiteral("screen_recording/video_quality"),
          SettingsSliderDefinition{SettingsSliderBinding::ScreenRecordingVideoQuality,
                                   settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "%"))}},
+        switchItem(
+            QStringLiteral("screen-recording.system-audio"),
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Record system audio"),
+            QT_TRANSLATE_NOOP("SettingsCatalog",
+                              "Mix the default audio output into the recording as an AAC track"),
+            QStringLiteral("screen_recording/enable_system_audio"),
+            SettingsSwitchBinding::RecordingSystemAudioEnabled),
+        switchItem(
+            QStringLiteral("screen-recording.microphone"),
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Record microphone"),
+            QT_TRANSLATE_NOOP("SettingsCatalog",
+                              "Mix the default microphone into the recording as an AAC track"),
+            QStringLiteral("screen_recording/enable_microphone"),
+            SettingsSwitchBinding::RecordingMicrophoneEnabled),
+        switchItem(QStringLiteral("screen-recording.webcam"),
+                   QT_TRANSLATE_NOOP("SettingsCatalog", "Record webcam"),
+                   QT_TRANSLATE_NOOP(
+                       "SettingsCatalog",
+                       "Overlay the default camera in the bottom-left corner of the recording"),
+                   QStringLiteral("screen_recording/enable_webcam"),
+                   SettingsSwitchBinding::RecordingWebcamEnabled),
+        {QStringLiteral("screen-recording.webcam-size"),
+         settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Webcam size")),
+         settingsText(
+             QT_TRANSLATE_NOOP("SettingsCatalog", "Set the webcam overlay size in pixels")),
+         {},
+         QStringLiteral("screen_recording/webcam_size"),
+         SettingsIntegerDefinition{SettingsIntegerBinding::RecordingWebcamSize,
+                                   settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "px"))}},
+        fixedSelectItem(QStringLiteral("screen-recording.webcam-shape"),
+                        QT_TRANSLATE_NOOP("SettingsCatalog", "Webcam shape"),
+                        QT_TRANSLATE_NOOP("SettingsCatalog",
+                                          "Choose a rounded square or a circular camera overlay"),
+                        QStringLiteral("screen_recording/webcam_shape"),
+                        SettingsSelectBinding::RecordingWebcamShape,
+                        {{QStringLiteral("square"),
+                          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Rounded square"))},
+                         {QStringLiteral("circle"),
+                          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Circle"))}}),
+        switchItem(
+            QStringLiteral("screen-recording.mouse-clicks"),
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Record mouse clicks"),
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Draw an expanding ring around each mouse click"),
+            QStringLiteral("screen_recording/record_mouse_clicks"),
+            SettingsSwitchBinding::RecordingMouseClicks),
+        switchItem(
+            QStringLiteral("screen-recording.mouse-trail"),
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Show mouse trail"),
+            QT_TRANSLATE_NOOP("SettingsCatalog", "Draw a fading trail behind the moving pointer"),
+            QStringLiteral("screen_recording/mouse_trail_enabled"),
+            SettingsSwitchBinding::RecordingMouseTrail),
+        switchItem(QStringLiteral("screen-recording.mouse-highlight"),
+                   QT_TRANSLATE_NOOP("SettingsCatalog", "Highlight the cursor"),
+                   QT_TRANSLATE_NOOP("SettingsCatalog",
+                                     "Draw a colored circle around the current pointer position"),
+                   QStringLiteral("screen_recording/mouse_highlight_enabled"),
+                   SettingsSwitchBinding::RecordingMouseHighlight),
+        switchItem(QStringLiteral("screen-recording.keyboard"),
+                   QT_TRANSLATE_NOOP("SettingsCatalog", "Show pressed keys"),
+                   QT_TRANSLATE_NOOP("SettingsCatalog",
+                                     "Overlay recently pressed keyboard shortcuts on the recording"),
+                   QStringLiteral("screen_recording/show_keyboard"),
+                   SettingsSwitchBinding::RecordingKeyboard),
         {QStringLiteral("screen-recording.mouse-effects-frame-rate"),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Mouse effects frame rate")),
          settingsText(QT_TRANSLATE_NOOP("SettingsCatalog",
@@ -2710,7 +2799,7 @@ SettingsItemDefinition fullscreenDisableScopeItem() {
     };
 }
 
-#ifndef Q_OS_MACOS
+#ifdef Q_OS_WIN
 SettingsItemDefinition launchAsAdministratorItem() {
     return switchItem(
         QStringLiteral("system.launch-as-administrator"),
@@ -4438,10 +4527,8 @@ constexpr CatalogItemFactory catalogPageGeneralSectionLanguageItems[] = {
 
 constexpr CatalogItemFactory catalogPageGeneralSectionSystemGeneralItems[] = {
     {autoStartItem},
-#if !defined(Q_OS_MACOS)
+#if defined(Q_OS_WIN)
     {launchAsAdministratorItem},
-#endif
-#if !defined(Q_OS_MACOS)
     {restartAsAdministratorItem},
 #endif
 #if defined(Q_OS_WIN)
@@ -4617,7 +4704,7 @@ constexpr CatalogItemFactory catalogPageScreenshotsSectionScreenshotCaptureItems
     {screenshotCaptureUiInScrollingScreenshotItem},
 };
 
-#if !defined(Q_OS_MACOS)
+#if defined(Q_OS_WIN)
 constexpr CatalogItemFactory catalogPageScreenshotsSectionCaptureCompatibilityItems[] = {
     {screenshotApiModeItem},
     {windowElementApiItem},
@@ -4692,7 +4779,7 @@ constexpr CatalogSectionRecord catalogPageScreenshotsSections[] = {
         .layout = SettingsSectionItemLayout::VerticalList,
         .collapsed = false,
     },
-#if !defined(Q_OS_MACOS)
+#if defined(Q_OS_WIN)
     {
         .id = u"capture-compatibility",
         .title = settingsText(QT_TRANSLATE_NOOP("SettingsCatalog", "Advanced capture")),
@@ -5762,7 +5849,7 @@ QString catalogString(QStringView value) {
     // Every view belongs to a constexpr record/string literal with program
     // lifetime. Raw data keeps the old literal strings' allocation-free copies;
     // QString still detaches normally if a consumer edits its own copy.
-    return QString::fromRawData(value.data(), value.size());
+    return snow_qt_compat::fromRawView(value);
 }
 
 QVector<TranslatableText> catalogTexts(std::span<const TranslatableText> records) {
@@ -6025,6 +6112,65 @@ SettingsCatalog::SettingsCatalog(QVector<SettingsPageDefinition> pages,
             return page != nullptr && !pageAvailable(page->pageId);
         });
     }
+
+#if defined(Q_OS_LINUX)
+    // Keep the recording page but expose only the controls the KWin/portal and
+    // FFmpeg recorder honours. Encoder selection and unrelated interaction
+    // settings are not implemented on Linux and must not appear as dead UI.
+    const auto linuxRecordingItem = [](const QString& id) {
+        return id == QStringLiteral("screen-recording.clarity") ||
+               id == QStringLiteral("screen-recording.frame-rate") ||
+               id == QStringLiteral("screen-recording.target") ||
+               id == QStringLiteral("screen-recording.output-format") ||
+               id == QStringLiteral("screen-recording.video-quality") ||
+               id == QStringLiteral("screen-recording.system-audio") ||
+               id == QStringLiteral("screen-recording.microphone") ||
+               id == QStringLiteral("screen-recording.webcam") ||
+               id == QStringLiteral("screen-recording.webcam-size") ||
+               id == QStringLiteral("screen-recording.webcam-shape") ||
+               id == QStringLiteral("screen-recording.mouse-clicks") ||
+               id == QStringLiteral("screen-recording.mouse-trail") ||
+               id == QStringLiteral("screen-recording.mouse-highlight") ||
+               id == QStringLiteral("screen-recording.keyboard") ||
+               id == QStringLiteral("screen-recording.audio-quality") ||
+               id == QStringLiteral("screen-recording.separate-audio-tracks");
+    };
+    for (auto& page : m_pages) {
+        if (page.id == QStringLiteral("screen-recording")) {
+            page.sections.removeIf([](const SettingsSectionDefinition& section) {
+                return section.id != QStringLiteral("screen-recording-settings");
+            });
+            for (auto& section : page.sections) {
+                section.items.removeIf([&linuxRecordingItem](const SettingsItemDefinition& item) {
+                    return !linuxRecordingItem(item.id);
+                });
+                for (auto& item : section.items) {
+                    // KWin frame capture and libx264 are capped at 60 fps here.
+                    if (item.id == QStringLiteral("screen-recording.frame-rate")) {
+                        auto& select = std::get<SettingsSelectDefinition>(item.payload);
+                        select.options.removeIf([](const SettingsOptionDefinition& option) {
+                            return option.value.toInt() > 60;
+                        });
+                    }
+                }
+            }
+        }
+        for (auto& section : page.sections) {
+            section.items.removeIf([](const SettingsItemDefinition& item) {
+                if (const auto* shortcut =
+                        std::get_if<SettingsShortcutActionDefinition>(&item.payload)) {
+                    return !globalActionSupportedInBuild(shortcut->shortcutAction);
+                }
+                return false;
+            });
+        }
+        page.sections.removeIf([](const SettingsSectionDefinition& section) {
+            return section.items.isEmpty();
+        });
+    }
+    // The recording page stays in the navigation tree; only its unsupported
+    // sections and items were removed above.
+#endif
 
     // Compile the authoring tree once.  Consumers can now resolve routes and
     // fields in constant-time without repeatedly walking every page.
@@ -6398,18 +6544,17 @@ TrayCommandManifest buildBuiltInTrayCommandManifest() {
            GlobalShortcutAction::Screenshot,
            []() { return custom_outlined_icons::Exit(); }}}}};
 
-    if constexpr (!app::edition::textTranslation) {
-        for (auto& group : manifest.groups) {
-            group.options.removeIf([](const SettingsTrayMenuOptionDefinition& option) {
-                return option.shortcutAction == GlobalShortcutAction::ScreenshotTranslation ||
-                       option.shortcutAction == GlobalShortcutAction::TranslateSelectedText;
-            });
-        }
-        manifest.shortcutAdjustments.remove(
-            static_cast<int>(GlobalShortcutAction::ScreenshotTranslation));
-        manifest.shortcutAdjustments.remove(
-            static_cast<int>(GlobalShortcutAction::TranslateSelectedText));
+    // Drop tray entries whose action is unavailable in this build or platform
+    // (translation in Mini, for example).
+    for (auto& group : manifest.groups) {
+        group.options.removeIf([](const SettingsTrayMenuOptionDefinition& option) {
+            return option.kind == SettingsTrayMenuOptionKind::QuickAction &&
+                   !globalActionSupportedInBuild(option.shortcutAction);
+        });
     }
+    manifest.groups.removeIf([](const SettingsTrayMenuGroupDefinition& group) {
+        return group.options.isEmpty();
+    });
     return manifest;
 }
 
@@ -6708,6 +6853,15 @@ QStringList SettingsCatalog::validationErrors() const {
                     case SettingsSelectBinding::ScreenRecordingFrameRate:
                         expectedKey = QStringLiteral("screen_recording/frame_rate");
                         break;
+                    case SettingsSelectBinding::ScreenRecordingTarget:
+                        expectedKey = QStringLiteral("screen_recording/target");
+                        break;
+                    case SettingsSelectBinding::ScreenRecordingOutputFormat:
+                        expectedKey = QStringLiteral("screen_recording/linux_format");
+                        break;
+                    case SettingsSelectBinding::RecordingWebcamShape:
+                        expectedKey = QStringLiteral("screen_recording/webcam_shape");
+                        break;
                     case SettingsSelectBinding::AnimatedImageClarity:
                         expectedKey = QStringLiteral("screen_recording/animated_image_clarity");
                         break;
@@ -6983,6 +7137,27 @@ QStringList SettingsCatalog::validationErrors() const {
                         expectedKey =
                             QStringLiteral("screen_recording/delete_files_on_recording_close");
                         break;
+                    case SettingsSwitchBinding::RecordingMicrophoneEnabled:
+                        expectedKey = QStringLiteral("screen_recording/enable_microphone");
+                        break;
+                    case SettingsSwitchBinding::RecordingSystemAudioEnabled:
+                        expectedKey = QStringLiteral("screen_recording/enable_system_audio");
+                        break;
+                    case SettingsSwitchBinding::RecordingWebcamEnabled:
+                        expectedKey = QStringLiteral("screen_recording/enable_webcam");
+                        break;
+                    case SettingsSwitchBinding::RecordingMouseClicks:
+                        expectedKey = QStringLiteral("screen_recording/record_mouse_clicks");
+                        break;
+                    case SettingsSwitchBinding::RecordingMouseTrail:
+                        expectedKey = QStringLiteral("screen_recording/mouse_trail_enabled");
+                        break;
+                    case SettingsSwitchBinding::RecordingMouseHighlight:
+                        expectedKey = QStringLiteral("screen_recording/mouse_highlight_enabled");
+                        break;
+                    case SettingsSwitchBinding::RecordingKeyboard:
+                        expectedKey = QStringLiteral("screen_recording/show_keyboard");
+                        break;
                     case SettingsSwitchBinding::DisableShortcutsOnFocusedFullscreen:
                         expectedKey =
                             QStringLiteral("global_shortcuts/disable_on_focused_fullscreen_window");
@@ -7125,6 +7300,9 @@ QStringList SettingsCatalog::validationErrors() const {
                         break;
                     case SettingsIntegerBinding::ScreenRecordingMouseEffectsFrameRate:
                         expectedKey = QStringLiteral("screen_recording/mouse_effects_frame_rate");
+                        break;
+                    case SettingsIntegerBinding::RecordingWebcamSize:
+                        expectedKey = QStringLiteral("screen_recording/webcam_size");
                         break;
                     }
                     if (itemDefinition.configurationKey != expectedKey || schemaEntry == nullptr ||

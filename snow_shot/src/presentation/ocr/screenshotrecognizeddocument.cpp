@@ -1,3 +1,4 @@
+#include "../../qtcompat.h"
 #include "snow_shot/presentation/screenshotrecognizeddocument.h"
 #include "snow_shot/presentation/screenshotdocumentformatting.h"
 #include <QBuffer>
@@ -248,11 +249,11 @@ ScreenshotRecognizedDocument::parse(const QJsonObject& raw, const QImage& origin
         resolved.reserve(markdown.size());
         qsizetype offset = 0;
         for (const auto& replacement : replacements) {
-            resolved += QStringView(markdown).sliced(offset, replacement.start - offset);
+            resolved += snow_qt_compat::viewToString(QStringView(markdown).sliced(offset, replacement.start - offset));
             resolved += replacement.value;
             offset = replacement.start + replacement.length;
         }
-        resolved += QStringView(markdown).sliced(offset);
+        resolved += snow_qt_compat::viewToString(QStringView(markdown).sliced(offset));
         markdown = std::move(resolved);
     }
     markdown = extractMath(markdown, result->formulas);
@@ -402,11 +403,11 @@ QString embedImages(const QString& html, const QHash<QString, QImage>& images,
         const auto data = found == encoded.cend() ? imageData(*image) : *found;
         if (found == encoded.cend())
             encoded.insert(rasterKey, data);
-        output += QStringView(html).sliced(offset, match.capturedStart(1) - offset);
+        output += snow_qt_compat::viewToString(QStringView(html).sliced(offset, match.capturedStart(1) - offset));
         output += data;
         offset = match.capturedEnd(1);
     }
-    output += QStringView(html).sliced(offset);
+    output += snow_qt_compat::viewToString(QStringView(html).sliced(offset));
     return output;
 }
 

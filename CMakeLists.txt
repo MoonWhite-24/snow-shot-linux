@@ -225,8 +225,15 @@ if(SNOW_APPS_BUILD_SNOW_SHOT)
             snow_draw_engine_c
             snow_visual_region_detector_c)
         add_library("${_snow_rust_ffi_target}" INTERFACE)
-        target_link_libraries("${_snow_rust_ffi_target}" INTERFACE
-            snow_shot_rust_ffi_selector)
+        if(_snow_rust_ffi_target STREQUAL "snow_recording_c" AND
+           UNIX AND NOT APPLE)
+            # Linux loads the recording engine on demand from its shared module.
+            target_link_libraries("${_snow_rust_ffi_target}" INTERFACE
+                snow_shot_recording_module)
+        else()
+            target_link_libraries("${_snow_rust_ffi_target}" INTERFACE
+                snow_shot_rust_ffi_selector)
+        endif()
     endforeach()
     unset(_snow_rust_ffi_target)
     target_include_directories(snow_recording_effects_c INTERFACE
