@@ -1,3 +1,5 @@
+> **非官方 Linux 移植：** 本仓库在上游 [mg-chao/snow-shot](https://github.com/mg-chao/snow-shot) 基础上增加 KDE/X11/portal Linux 后端和 Debian 打包，详见 [linux-port/README.md](linux-port/README.md)。这不是上游官方发布；遵循 GPL-3.0-or-later，完整保留上游版权、许可证和第三方声明。
+
 <div align="center">
   <a href="https://snowshot.top/zh">
     <img src="docs/images/readme/snow-shot-poster.svg" width="100%" alt="Snow Shot 主界面与主要功能：截图标注、固定到屏幕、文本识别和屏幕录制">

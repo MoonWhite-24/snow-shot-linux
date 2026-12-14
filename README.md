@@ -1,3 +1,5 @@
+> **Unofficial Linux port:** This fork adds KDE/X11/portal Linux backends and Debian packaging on top of the upstream [mg-chao/snow-shot](https://github.com/mg-chao/snow-shot) project. See [linux-port/README.md](linux-port/README.md). It is not an official upstream release. Licensed under GPL-3.0-or-later; all upstream copyright, license and third-party notices are preserved.
+
 <div align="center">
   <a href="https://snowshot.top">
     <img src="docs/images/readme/snow-shot-poster-en.svg" width="100%" alt="Snow Shot's main window and tools for screenshot annotation, pinning content to the screen, text recognition, and screen recording">
