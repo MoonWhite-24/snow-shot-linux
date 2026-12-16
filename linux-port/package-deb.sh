@@ -5,7 +5,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 BUILD_DIR="$ROOT/build/linux-debug"
-VERSION="1.8.3-2"
+VERSION="$(cat "$ROOT/linux-port/VERSION")"
 ARCH="$(dpkg --print-architecture)"
 OUT_DIR="$ROOT/dist"
 

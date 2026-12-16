@@ -23,6 +23,10 @@ if(NOT SNOW_SHOT_VERSION MATCHES "^([0-9]+\\.[0-9]+\\.[0-9]+)(-[0-9A-Za-z.-]+)?$
     message(FATAL_ERROR "SNOW_SHOT_VERSION must be a semantic version such as 0.8.0-dev")
 endif()
 set(SNOW_SHOT_VERSION_NUMERIC "${CMAKE_MATCH_1}")
+# The Linux port ships its own Debian revision on top of the upstream version.
+# The installed build compares this value with the latest GitHub release tag.
+set(SNOW_SHOT_LINUX_PORT_VERSION "${SNOW_SHOT_VERSION}-1" CACHE STRING
+    "Linux port package revision used for update checks")
 set(SNOW_SHOT_DISTRIBUTION_CHANNEL "standalone" CACHE STRING
     "Snow Shot Windows distribution channel: standalone or store.")
 set_property(CACHE SNOW_SHOT_DISTRIBUTION_CHANNEL PROPERTY STRINGS standalone store)

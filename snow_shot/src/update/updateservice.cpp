@@ -11,6 +11,7 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEvent>
+#include <QFile>
 #include <QFileInfo>
 #include <QHash>
 #include <QJsonArray>
@@ -24,6 +25,16 @@
 #include <QThread>
 #include <QTimer>
 #include <optional>
+#include <utility>
+#ifdef Q_OS_LINUX
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkProxyFactory>
+#include <QNetworkProxyQuery>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QVersionNumber>
+#endif
 
 namespace snow_shot::update {
 namespace {
@@ -142,6 +153,53 @@ int operationPriority(Operation operation) {
     }
     return 0;
 }
+
+#ifdef Q_OS_LINUX
+constexpr auto kLinuxReleasesApiUrl =
+    "https://api.github.com/repos/MoonWhite-24/snow-shot-linux/releases/latest";
+constexpr auto kLinuxUserAgent = "snow-shot-linux";
+constexpr auto kLinuxUpdateApiEnvironment = "SNOW_SHOT_LINUX_UPDATE_API";
+
+QString normalizedVersion(QString version) {
+    version = version.trimmed();
+    if (version.startsWith(u'v', Qt::CaseInsensitive))
+        version.remove(0, 1);
+    return version;
+}
+
+QString linuxInstalledVersion() {
+#ifdef SNOW_SHOT_LINUX_PORT_VERSION
+    return QStringLiteral(SNOW_SHOT_LINUX_PORT_VERSION);
+#else
+    return QCoreApplication::applicationVersion();
+#endif
+}
+
+// Compares the upstream version first and the Debian-style port revision second,
+// so 1.8.3-3 is newer than 1.8.3-2 and 1.8.4-1 is newer than 1.8.3-9.
+int compareLinuxVersions(const QString& candidate, const QString& installed) {
+    const auto split = [](const QString& value) {
+        const QString normalized = normalizedVersion(value);
+        const qsizetype dash = normalized.indexOf(u'-');
+        if (dash < 0)
+            return std::pair{normalized, QStringLiteral("0")};
+        return std::pair{normalized.left(dash), normalized.mid(dash + 1)};
+    };
+    const auto [candidateBase, candidateRevision] = split(candidate);
+    const auto [installedBase, installedRevision] = split(installed);
+    const int base = QVersionNumber::compare(QVersionNumber::fromString(candidateBase),
+                                             QVersionNumber::fromString(installedBase));
+    if (base != 0)
+        return base;
+    return QVersionNumber::compare(QVersionNumber::fromString(candidateRevision),
+                                   QVersionNumber::fromString(installedRevision));
+}
+
+QUrl linuxReleasesUrl() {
+    const QString override = qEnvironmentVariable(kLinuxUpdateApiEnvironment).trimmed();
+    return QUrl(override.isEmpty() ? QString::fromLatin1(kLinuxReleasesApiUrl) : override);
+}
+#endif
 } // namespace
 
 struct UpdateService::Impl {
@@ -155,7 +213,11 @@ struct UpdateService::Impl {
         scheduleTimer.setTimerType(Qt::CoarseTimer);
         QObject::connect(&scheduleTimer, &QTimer::timeout, &q, [this] {
             automaticCheckDue = true;
+#ifdef Q_OS_LINUX
+            requestLinuxCheck(Trigger::Periodic);
+#else
             request(Operation::Check, Trigger::Periodic);
+#endif
         });
         QObject::connect(&handshakeTimeout, &QTimer::timeout, &q, [this] {
             if (!handshakeComplete) {
@@ -176,6 +238,9 @@ struct UpdateService::Impl {
                          [this] { readProtocol(); });
         QObject::connect(process, &QProcess::readyReadStandardError, &q,
                          [this] { readDiagnostics(); });
+#ifdef Q_OS_LINUX
+        network = new QNetworkAccessManager(&q);
+#endif
         QObject::connect(
             process, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), &q,
             [this](int exitCode, QProcess::ExitStatus exitStatus) {
@@ -372,6 +437,190 @@ struct UpdateService::Impl {
             pendingTrigger = Trigger::Periodic;
         }
     }
+
+#ifdef Q_OS_LINUX
+    QString linuxNotificationPath() const {
+        return options.cacheDirectory.isEmpty()
+                   ? QString()
+                   : QDir(options.cacheDirectory)
+                         .filePath(QStringLiteral("linux-notified-version"));
+    }
+
+    bool linuxNotificationAlreadyShown(const QString& version) const {
+        const QString path = linuxNotificationPath();
+        if (path.isEmpty())
+            return false;
+        QFile file(path);
+        return file.open(QIODevice::ReadOnly) &&
+               QString::fromUtf8(file.readAll()).trimmed() == version;
+    }
+
+    void rememberLinuxNotification(const QString& version) const {
+        const QString path = linuxNotificationPath();
+        if (path.isEmpty())
+            return;
+        QDir().mkpath(options.cacheDirectory);
+        QFile file(path);
+        if (file.open(QIODevice::WriteOnly | QIODevice::Truncate))
+            static_cast<void>(file.write(version.toUtf8()));
+    }
+
+    void requestLinuxCheck(Trigger trigger) {
+        if (!started || linuxCheckInFlight)
+            return;
+        if (status.state == UpdateState::Available && trigger != Trigger::User) {
+            // Keep an already discovered update visible; the release page is the
+            // download path, so there is nothing to refresh in the background.
+            armAutomaticInterval();
+            return;
+        }
+        linuxCheckInFlight = true;
+        status.state = UpdateState::Checking;
+        status.error.clear();
+        emit q.statusChanged();
+
+        QNetworkRequest request(linuxReleasesUrl());
+        request.setHeader(QNetworkRequest::UserAgentHeader, QString::fromLatin1(kLinuxUserAgent));
+        request.setRawHeader("Accept", "application/vnd.github+json");
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                             QNetworkRequest::NoLessSafeRedirectPolicy);
+        request.setTransferTimeout(15000);
+        if (systemProxy) {
+            const auto proxies = QNetworkProxyFactory::systemProxyForQuery(
+                QNetworkProxyQuery(request.url()));
+            network->setProxy(proxies.isEmpty() ? QNetworkProxy(QNetworkProxy::NoProxy)
+                                                : proxies.constFirst());
+        } else if (!httpProxy.isEmpty()) {
+            const QUrl proxyUrl(httpProxy);
+            QNetworkProxy proxy(QNetworkProxy::HttpProxy, proxyUrl.host(),
+                                static_cast<quint16>(proxyUrl.port(8080)));
+            if (!proxyUrl.userName().isEmpty())
+                proxy.setUser(proxyUrl.userName());
+            if (!proxyUrl.password().isEmpty())
+                proxy.setPassword(proxyUrl.password());
+            network->setProxy(proxy);
+        } else {
+            network->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
+        }
+        QNetworkReply* reply = network->get(request);
+        linuxReply = reply;
+        QObject::connect(reply, &QNetworkReply::finished, &q,
+                         [this, reply, trigger] { finishLinuxCheck(trigger, reply); });
+    }
+
+    void finishLinuxCheck(Trigger trigger, QNetworkReply* reply) {
+        if (linuxReply != reply)
+            return;
+        linuxReply = nullptr;
+        linuxCheckInFlight = false;
+        const QByteArray payload = reply->readAll();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QNetworkReply::NetworkError networkError = reply->error();
+        const QString networkErrorText = reply->errorString();
+        reply->deleteLater();
+
+        if (networkError != QNetworkReply::NoError && httpStatus == 0) {
+            linuxCheckFailed(trigger, httpStatus, networkErrorText);
+            return;
+        }
+        if (httpStatus == 404) {
+            // A repository without a published release is not an error.
+            linuxCheckUpToDate(trigger, httpStatus);
+            return;
+        }
+        if (networkError != QNetworkReply::NoError || httpStatus < 200 || httpStatus >= 300) {
+            linuxCheckFailed(trigger, httpStatus, networkErrorText);
+            return;
+        }
+        QJsonParseError parseError;
+        const QJsonDocument document = QJsonDocument::fromJson(payload, &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+            linuxCheckFailed(trigger, httpStatus, QStringLiteral("invalid release response"));
+            return;
+        }
+        const QJsonObject release = document.object();
+        const QString tag = release.value(QStringLiteral("tag_name")).toString().trimmed();
+        const QString version = normalizedVersion(tag);
+        QString page = release.value(QStringLiteral("html_url")).toString().trimmed();
+        if (page.isEmpty() && !tag.isEmpty()) {
+            page = QStringLiteral("https://github.com/MoonWhite-24/snow-shot-linux/releases/tag/") +
+                   tag;
+        }
+        if (page.isEmpty())
+            page = QStringLiteral("https://github.com/MoonWhite-24/snow-shot-linux/releases");
+        if (version.isEmpty()) {
+            linuxCheckFailed(trigger, httpStatus, QStringLiteral("incomplete release response"));
+            return;
+        }
+        if (compareLinuxVersions(version, linuxInstalledVersion()) <= 0) {
+            linuxCheckUpToDate(trigger, httpStatus);
+            return;
+        }
+        status.state = UpdateState::Available;
+        status.version = version;
+        status.downloadUrl = QUrl(page);
+        status.error.clear();
+        status.received = 0;
+        status.total = 0;
+        emit q.statusChanged();
+        emit q.operationFinished(QStringLiteral("check"), QStringLiteral("success"));
+        if (trigger != Trigger::User && mode != u"manual" && announcedVersion != version &&
+            !linuxNotificationAlreadyShown(version)) {
+            announcedVersion = version;
+            rememberLinuxNotification(version);
+            emit q.automaticUpdateAvailable(version);
+        }
+        diagnostics::logEvent(kDiagnosticsCategory, QStringLiteral("updater.linux_check"),
+                              {{QStringLiteral("trigger"), triggerName(trigger)},
+                               {QStringLiteral("outcome"), QStringLiteral("available")},
+                               {QStringLiteral("http_status"), httpStatus},
+                               {QStringLiteral("version"), version}});
+        if (trigger != Trigger::User)
+            armAutomaticInterval();
+    }
+
+    void linuxCheckUpToDate(Trigger trigger, int httpStatus) {
+        status.state = UpdateState::Idle;
+        status.version = linuxInstalledVersion();
+        status.downloadUrl.clear();
+        status.error.clear();
+        status.received = 0;
+        status.total = 0;
+        emit q.statusChanged();
+        emit q.operationFinished(QStringLiteral("check"), QStringLiteral("success"));
+        diagnostics::logEvent(kDiagnosticsCategory, QStringLiteral("updater.linux_check"),
+                              {{QStringLiteral("trigger"), triggerName(trigger)},
+                               {QStringLiteral("outcome"), QStringLiteral("up_to_date")},
+                               {QStringLiteral("http_status"), httpStatus},
+                               {QStringLiteral("version"), status.version}});
+        if (trigger != Trigger::User)
+            armAutomaticInterval();
+    }
+
+    void linuxCheckFailed(Trigger trigger, int httpStatus, const QString& detail) {
+        if (trigger == Trigger::User) {
+            status.state = UpdateState::Failed;
+            status.error =
+                QCoreApplication::translate("UpdateErrors", "Could not check for updates");
+            emit q.statusChanged();
+            emit q.operationFinished(QStringLiteral("check"), QStringLiteral("failed"));
+        } else {
+            if (status.state != UpdateState::Available) {
+                status.state = UpdateState::Idle;
+                status.error.clear();
+                emit q.statusChanged();
+            }
+            armAutomaticInterval();
+        }
+        diagnostics::logEvent(kDiagnosticsCategory, QStringLiteral("updater.linux_check"),
+                              {{QStringLiteral("trigger"), triggerName(trigger)},
+                               {QStringLiteral("outcome"), QStringLiteral("failed")},
+                               {QStringLiteral("http_status"), httpStatus},
+                               {QStringLiteral("detail"),
+                                detail.left(kMaximumDiagnosticBytes)}},
+                              QtWarningMsg);
+    }
+#endif
 
     void request(Operation operation, Trigger trigger) {
         if (operation == Operation::None) {
@@ -876,6 +1125,11 @@ struct UpdateService::Impl {
     Options options;
     const bool storeManaged = options.storeManaged.value_or(app::distribution::isStoreManaged());
     QProcess* const process;
+#ifdef Q_OS_LINUX
+    QNetworkAccessManager* network = nullptr;
+    QPointer<QNetworkReply> linuxReply;
+    bool linuxCheckInFlight = false;
+#endif
     QTimer handshakeTimeout;
     QTimer scheduleTimer;
     QElapsedTimer processTime;
@@ -949,7 +1203,13 @@ const UpdateStatus& UpdateService::status() const {
     return m_impl->status;
 }
 UpdateCapabilities UpdateService::capabilities() const {
+#ifdef Q_OS_LINUX
+    // The Linux package is installed by the distribution package manager. The
+    // built-in checker reports new GitHub releases and opens their download page.
+    return {!managedByStore(), false, false};
+#else
     return {!managedByStore(), !managedByStore(), !managedByStore()};
+#endif
 }
 
 void UpdateService::setHandoffApproval(QObject* context, std::function<bool()> approval) {
@@ -986,8 +1246,12 @@ bool UpdateService::managedByStore() const {
     return m_impl->storeManaged;
 }
 bool UpdateService::busy() const {
+#ifdef Q_OS_LINUX
+    return m_impl->linuxCheckInFlight;
+#else
     return m_impl->process->state() != QProcess::NotRunning ||
            m_impl->lifecycle != Lifecycle::Stopped || m_impl->pendingOperation != Operation::None;
+#endif
 }
 
 bool UpdateService::canCheck() const {
@@ -1009,8 +1273,15 @@ void UpdateService::start() {
         return;
     }
     m_impl->started = true;
+#ifdef Q_OS_LINUX
+    m_impl->status.state = UpdateState::Idle;
+    m_impl->status.error.clear();
+    emit statusChanged();
+    m_impl->armStartupCheck();
+#else
     m_impl->request(Operation::Probe, Trigger::Startup);
     m_impl->armStartupCheck();
+#endif
 }
 
 void UpdateService::setMode(const QString& mode) {
@@ -1023,6 +1294,19 @@ void UpdateService::setMode(const QString& mode) {
     const QString previous = m_impl->mode;
     m_impl->mode = mode;
     m_impl->configureProgress();
+#ifdef Q_OS_LINUX
+    Q_UNUSED(previous);
+    if (!m_impl->started) {
+        return;
+    }
+    if (mode == u"manual") {
+        m_impl->scheduleTimer.stop();
+        m_impl->automaticCheckDue = false;
+    } else {
+        m_impl->armStartupCheck();
+    }
+    return;
+#endif
     if (!m_impl->started) {
         return;
     }
@@ -1101,14 +1385,29 @@ void UpdateService::setProgressAppearance(const QJsonObject& appearance) {
 }
 
 void UpdateService::check(bool manual) {
+#ifdef Q_OS_LINUX
+    m_impl->requestLinuxCheck(manual ? Trigger::User : Trigger::Periodic);
+#else
     m_impl->request(Operation::Check, manual ? Trigger::User : Trigger::Periodic);
+#endif
 }
 
 void UpdateService::download() {
+#ifdef Q_OS_LINUX
+    // Linux packages are installed through the distribution package manager.
+    // The About page opens the release page instead because download is false.
+    emit operationFinished(QStringLiteral("download"), QStringLiteral("unsupported"));
+#else
     m_impl->request(Operation::Download, Trigger::User);
+#endif
 }
 
 void UpdateService::cancel() {
+#ifdef Q_OS_LINUX
+    if (m_impl->linuxReply)
+        m_impl->linuxReply->abort();
+    return;
+#else
     m_impl->policyDownloadCancellation = false;
     m_impl->resumePolicyCancelledDownload = false;
     if (m_impl->activeOperation == Operation::None) {
@@ -1119,21 +1418,35 @@ void UpdateService::cancel() {
     } else {
         m_impl->cancelWhenRunning = true;
     }
+#endif
 }
 
 void UpdateService::requestRestart() {
     if (managedByStore()) {
         return;
     }
+#ifdef Q_OS_LINUX
+    // Linux updates are installed by the package manager; there is no restart-and-apply flow.
+    return;
+#else
     emit restartRequested();
+#endif
 }
 
 void UpdateService::beginApply() {
+#ifdef Q_OS_LINUX
+    emit operationFinished(QStringLiteral("apply"), QStringLiteral("unsupported"));
+#else
     m_impl->request(Operation::Apply, Trigger::User);
+#endif
 }
 
 void UpdateService::applyAtStartup() {
+#ifdef Q_OS_LINUX
+    emit operationFinished(QStringLiteral("apply"), QStringLiteral("unsupported"));
+#else
     m_impl->request(Operation::Apply, Trigger::Startup);
+#endif
 }
 
 bool UpdateService::acceptsRelaunchArguments(const QStringList& arguments) const {

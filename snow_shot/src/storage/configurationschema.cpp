@@ -1189,21 +1189,23 @@ constexpr SchemaEntryDescriptor kEntryDescriptors[] = {
      nullptr, &kSilentActions},
 
     {u"global_mouse/screenshot", emptyObjectDefault(), ConfigurationValueKind::Structured},
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
+    // Super+drag is the window-move chord on KDE and GNOME, so global mouse
+    // gestures are opt-in on Linux instead of conflicting with the desktop.
     {u"global_mouse/screenshot_copy", emptyObjectDefault(), ConfigurationValueKind::Structured},
 #else
     {u"global_mouse/screenshot_copy", objectDefault(kSchemaProperties0),
      ConfigurationValueKind::Structured},
 #endif
 
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
     {u"global_mouse/screenshot_fixed", emptyObjectDefault(), ConfigurationValueKind::Structured},
 #else
     {u"global_mouse/screenshot_fixed", objectDefault(kSchemaProperties1),
      ConfigurationValueKind::Structured},
 #endif
 
-#ifdef Q_OS_MACOS
+#if defined(Q_OS_MACOS) || defined(Q_OS_LINUX)
     {u"global_mouse/screenshot_ocr", emptyObjectDefault(), ConfigurationValueKind::Structured},
 #else
     {u"global_mouse/screenshot_ocr", objectDefault(kSchemaProperties2),

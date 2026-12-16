@@ -4,6 +4,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 BUILD_DIR="${BUILD_DIR:-$ROOT/build/linux-debug}"
 SHIMS="$ROOT/linux-port/cmake"
+PORT_VERSION="$(cat "$ROOT/linux-port/VERSION")"
 
 export PATH="$HOME/.cargo/bin:$PATH"
 
@@ -18,6 +19,7 @@ cmake -S "$ROOT" -B "$BUILD_DIR" -G Ninja \
   -DSNOW_SHOT_LINUX_SYSTEM_ZLIB=ON \
   -DSNOW_SHOT_LINUX_QT_SHIM=ON \
   -DSNOW_SHOT_LINUX_DISABLE_UPDATER=ON \
+  -DSNOW_SHOT_LINUX_PORT_VERSION="$PORT_VERSION" \
   -DSNOW_FFMPEG_ROOT=/usr \
   "$@"
 cmake --build "$BUILD_DIR" --target snow_shot -j "${JOBS:-4}"

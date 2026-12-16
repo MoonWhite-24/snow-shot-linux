@@ -142,8 +142,11 @@ class LinuxGlobalMouseBackend final : public QObject, public GlobalMouseBackend 
                 });
             }
         }
+        // Keep the compositor input filter inert unless at least one chord is
+        // configured. This avoids touching unrelated mouse/keyboard events when
+        // the user has disabled global mouse gestures.
         const QJsonObject configuration{
-            {QStringLiteral("enabled"), m_started},
+            {QStringLiteral("enabled"), m_started && !bindings.isEmpty()},
             {QStringLiteral("bindings"), bindings},
         };
         QDBusMessage message = QDBusMessage::createMethodCall(

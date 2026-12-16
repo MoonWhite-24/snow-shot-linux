@@ -60,6 +60,12 @@ if(APPLE)
 else()
     target_link_libraries(snow_shot_updates PRIVATE snow_shot_diagnostics)
 endif()
+if(UNIX AND NOT APPLE)
+    # Linux checks the GitHub release feed in-process; there is no helper binary.
+    target_link_libraries(snow_shot_updates PRIVATE Qt6::Network)
+    target_compile_definitions(snow_shot_updates PRIVATE
+        SNOW_SHOT_LINUX_PORT_VERSION="${SNOW_SHOT_LINUX_PORT_VERSION}")
+endif()
 target_link_libraries(snow_shot_settings PUBLIC snow_shot_updates)
 
 target_link_libraries(snow_shot PRIVATE snow_shot_updates)
