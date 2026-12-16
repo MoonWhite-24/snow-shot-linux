@@ -11,6 +11,7 @@
     "MainContentHeaderWidget",
     "MainWindow",
     "McpDocumentService",
+    "QFileDialog",
     "QObject",
     "SectionHeaderWidget",
     "ShortcutDisplayService",

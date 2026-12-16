@@ -415,6 +415,10 @@ Keep this folder to recover the recording</source>
             <translation>Ошибка записи: %1</translation>
         </message>
         <message>
+            <source>Recording failed: media components are unavailable</source>
+            <translation>Ошибка записи: медиакомпоненты недоступны</translation>
+        </message>
+        <message>
             <source>Screen capture failed</source>
             <translation>Не удалось захватить экран</translation>
         </message>
@@ -492,6 +496,10 @@ Keep this folder to recover the recording</source>
         <message>
             <source>Export trimmed recording</source>
             <translation>Экспорт обрезанной записи</translation>
+        </message>
+        <message>
+            <source>Export unavailable: media components are missing</source>
+            <translation>Экспорт недоступен: отсутствуют медиакомпоненты</translation>
         </message>
         <message>
             <source>Exporting…</source>

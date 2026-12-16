@@ -415,6 +415,10 @@ Keep this folder to recover the recording</source>
             <translation>录制失败：%1</translation>
         </message>
         <message>
+            <source>Recording failed: media components are unavailable</source>
+            <translation>录制失败：媒体组件不可用</translation>
+        </message>
+        <message>
             <source>Screen capture failed</source>
             <translation>屏幕捕获失败</translation>
         </message>
@@ -492,6 +496,10 @@ Keep this folder to recover the recording</source>
         <message>
             <source>Export trimmed recording</source>
             <translation>导出裁剪后的录制</translation>
+        </message>
+        <message>
+            <source>Export unavailable: media components are missing</source>
+            <translation>无法导出：缺少媒体组件</translation>
         </message>
         <message>
             <source>Exporting…</source>

@@ -48,6 +48,10 @@
             <translation>無法備份目前應用程式</translation>
         </message>
         <message>
+            <source>Could not check for updates</source>
+            <translation>無法檢查更新</translation>
+        </message>
+        <message>
             <source>Could not clear update staging directory</source>
             <translation>無法清理更新暫存目錄</translation>
         </message>
@@ -110,6 +114,10 @@
         <message>
             <source>Could not download signed update metadata</source>
             <translation>無法下載已簽章的更新中繼資料</translation>
+        </message>
+        <message>
+            <source>Could not download update</source>
+            <translation>無法下載更新</translation>
         </message>
         <message>
             <source>Could not extract update archive entry</source>

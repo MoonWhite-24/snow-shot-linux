@@ -158,6 +158,10 @@ so every moment on screen can be expressed clearly and shared easily</translatio
             <translation>Open Microsoft Store</translation>
         </message>
         <message>
+            <source>Open download folder</source>
+            <translation>Open download folder</translation>
+        </message>
+        <message>
             <source>Pin to screen</source>
             <translation>Pin to screen</translation>
         </message>
@@ -240,6 +244,10 @@ so every moment on screen can be expressed clearly and shared easily</translatio
         <message>
             <source>Update download progress</source>
             <translation>Update download progress</translation>
+        </message>
+        <message>
+            <source>Update downloaded: %1</source>
+            <translation>Update downloaded: %1</translation>
         </message>
         <message>
             <source>Update failed: %1</source>
@@ -531,6 +539,19 @@ so every moment on screen can be expressed clearly and shared easily</translatio
         <message>
             <source>Document request failed (%1)</source>
             <translation>Document request failed (%1)</translation>
+        </message>
+    </context>
+    <context>
+        <name>QFileDialog</name>
+        <message>
+            <source>%1 already exists.
+Do you want to replace it?</source>
+            <translation>%1 already exists.
+Do you want to replace it?</translation>
+        </message>
+        <message>
+            <source>Save As</source>
+            <translation>Save As</translation>
         </message>
     </context>
     <context>

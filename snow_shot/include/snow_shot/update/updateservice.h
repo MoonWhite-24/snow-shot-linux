@@ -35,6 +35,8 @@ struct UpdateStatus {
     qint64 received = 0;
     qint64 total = 0;
     QUrl downloadUrl = {};
+    // Local path of an update package downloaded by the in-process Linux updater.
+    QString downloadedPath = {};
 };
 
 // Supported operations for this platform/distribution and the current update type.

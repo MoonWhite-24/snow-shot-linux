@@ -1251,8 +1251,9 @@ Wayland 窗口，而不是失效。
   `https://github.com/MoonWhite-24/snow-shot-linux/releases/tag/<tag>`，不会
   再出现测试用的 example.com。
 - 自动检查：启动 30 秒后一次、之后每 24 小时一次；托盘通知每个版本只弹
-  一次（记录在 cache 的 `linux-notified-version`）。Linux 不自动下载/安装，
-  仍由发行版包管理器安装 `.deb`；`download`/`install` capability 为 false。
+  一次（记录在 cache 的 `linux-notified-version`）。1.8.3-3 时不自动下载/安装，
+  仍由发行版包管理器安装 `.deb`；`download`/`install` capability 为 false
+  （应用内下载按钮见下文 2026-12-16 记录）。
 - 可用环境变量 `SNOW_SHOT_LINUX_UPDATE_API` 指向本地假 release JSON，用于
   离线验收（测试专用，不写入包内配置）。
 
@@ -1433,3 +1434,38 @@ KWin 6.3.6（Xvfb + 私有 D-Bus + 模拟 `org.kde.KWin.ScreenShot2`）中通过
   为不接收键盘焦点的纯鼠标控件（沿用现有设计）。
 - 测试配置与脚本均在 `/tmp/snowaccept` 私有目录，验收后已清理；未重新打包/安装/
   上传。
+
+## 2026-12-16：Linux 应用内下载更新按钮
+
+About 页原先在 Linux 只能打开 release 页面（`download=false`）。现在补充进程内
+下载：
+
+- `UpdateService`（`updateservice.h/.cpp`）：
+  - `UpdateStatus::downloadedPath` 记录已下载包的本地路径。
+  - 解析 release JSON 的 `assets`，按 `_<deb架构>.deb` 匹配当前 CPU 架构
+    （x86_64→amd64、arm64→arm64、i386→i386、arm→armhf、ppc64le→ppc64el、
+    riscv64/s390x 同名）。
+  - Linux `capabilities()` 的 `download` 改为 `!managedByStore()`（`install`
+    仍为 false）；`download()` 请求下载到 `QStandardPaths::DownloadLocation`
+    （回退 `$HOME`），先写 `<asset>.part`，完成后重命名为 `<asset>`；支持
+    `cancel()`/析构清理 `.part`，HTTP/网络错误转为 `Failed` 并显示
+    “Could not download update”；无匹配架构包时显示
+    “No update package matches this installation”。
+  - 下载沿用更新检查的系统代理设置（`applyLinuxNetworkProxy`），不自动下载。
+- `AboutPageWidget`（`aboutpagewidget.cpp`）：
+  - Available 状态在 `capabilities().download` 为 true 时显示“下载更新”
+    （点击调用 `download()`），仍保留“检查更新”与“更新日志”链接。
+  - 下载中显示进度条、“正在下载：x / y MB”和“取消下载”。
+  - Ready 且没有安装能力但已有下载包时显示“更新已下载：<版本>”和
+    “打开下载文件夹”（打开包所在目录）；tooltip 显示本地路径。
+  - 翻译：`snow_shot/i18n/{core,updates}/` 补齐新增文案（en_US/zh_CN/zh_TW/ru），
+    `translation_catalogs.py check` 与 `snow_shot_release_translations` 通过。
+- 实机验收（裸 Xvfb `:98` + `QT_QPA_PLATFORM=xcb`，本地假 release API）：
+  - 发现新版本 → 点击“下载更新” → 显示进度 → 完成后显示“更新已下载：1.8.3-4”
+    与“打开下载文件夹”；下载的 `~/Downloads/snow-shot_1.8.3-4_amd64.deb`
+    大小 48,784,428 字节、SHA-256 与已发布 v1.8.3-4 资产一致。
+  - 限速服务器下载中点“取消下载”：回到“发现新版本”状态，`Downloads` 中无
+    `.part` 或残留文件。
+  - 假服务器返回 404 时点击“下载更新”：显示“更新失败：无法下载更新”，无残留。
+  - 点击“打开下载文件夹”通过 `xdg-open` 打开 Dolphin 到下载目录，应用不崩溃。
+- 已包含在 v1.8.3-5 发布中。

@@ -22,6 +22,8 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QSet>
+#include <QStandardPaths>
+#include <QSysInfo>
 #include <QThread>
 #include <QTimer>
 #include <optional>
@@ -199,6 +201,25 @@ QUrl linuxReleasesUrl() {
     const QString override = qEnvironmentVariable(kLinuxUpdateApiEnvironment).trimmed();
     return QUrl(override.isEmpty() ? QString::fromLatin1(kLinuxReleasesApiUrl) : override);
 }
+
+QString linuxDebArchitecture() {
+    const QString arch = QSysInfo::currentCpuArchitecture();
+    if (arch == QLatin1String("x86_64"))
+        return QStringLiteral("amd64");
+    if (arch == QLatin1String("arm64"))
+        return QStringLiteral("arm64");
+    if (arch == QLatin1String("i386"))
+        return QStringLiteral("i386");
+    if (arch == QLatin1String("arm"))
+        return QStringLiteral("armhf");
+    if (arch == QLatin1String("ppc64le"))
+        return QStringLiteral("ppc64el");
+    if (arch == QLatin1String("riscv64"))
+        return QStringLiteral("riscv64");
+    if (arch == QLatin1String("s390x"))
+        return QStringLiteral("s390x");
+    return arch;
+}
 #endif
 } // namespace
 
@@ -322,6 +343,16 @@ struct UpdateService::Impl {
     }
 
     ~Impl() {
+#ifdef Q_OS_LINUX
+        if (linuxDownloadReply) {
+            linuxDownloadCancelled = true;
+            linuxDownloadReply->abort();
+        }
+        if (linuxDownloadFile.isOpen())
+            linuxDownloadFile.close();
+        if (!linuxDownloadPartPath.isEmpty())
+            QFile::remove(linuxDownloadPartPath);
+#endif
         stopping = true;
         if (process->state() == QProcess::Starting)
             process->waitForStarted(250);
@@ -468,9 +499,9 @@ struct UpdateService::Impl {
     void requestLinuxCheck(Trigger trigger) {
         if (!started || linuxCheckInFlight)
             return;
-        if (status.state == UpdateState::Available && trigger != Trigger::User) {
-            // Keep an already discovered update visible; the release page is the
-            // download path, so there is nothing to refresh in the background.
+        if ((status.state == UpdateState::Available || status.state == UpdateState::Ready) &&
+            trigger != Trigger::User) {
+            // Keep an already discovered (or downloaded) update visible.
             armAutomaticInterval();
             return;
         }
@@ -485,9 +516,17 @@ struct UpdateService::Impl {
         request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                              QNetworkRequest::NoLessSafeRedirectPolicy);
         request.setTransferTimeout(15000);
+        applyLinuxNetworkProxy(request);
+        QNetworkReply* reply = network->get(request);
+        linuxReply = reply;
+        QObject::connect(reply, &QNetworkReply::finished, &q,
+                         [this, reply, trigger] { finishLinuxCheck(trigger, reply); });
+    }
+
+    void applyLinuxNetworkProxy(QNetworkRequest& request) {
         if (systemProxy) {
-            const auto proxies = QNetworkProxyFactory::systemProxyForQuery(
-                QNetworkProxyQuery(request.url()));
+            const auto proxies =
+                QNetworkProxyFactory::systemProxyForQuery(QNetworkProxyQuery(request.url()));
             network->setProxy(proxies.isEmpty() ? QNetworkProxy(QNetworkProxy::NoProxy)
                                                 : proxies.constFirst());
         } else if (!httpProxy.isEmpty()) {
@@ -502,10 +541,6 @@ struct UpdateService::Impl {
         } else {
             network->setProxy(QNetworkProxy(QNetworkProxy::NoProxy));
         }
-        QNetworkReply* reply = network->get(request);
-        linuxReply = reply;
-        QObject::connect(reply, &QNetworkReply::finished, &q,
-                         [this, reply, trigger] { finishLinuxCheck(trigger, reply); });
     }
 
     void finishLinuxCheck(Trigger trigger, QNetworkReply* reply) {
@@ -556,9 +591,32 @@ struct UpdateService::Impl {
             linuxCheckUpToDate(trigger, httpStatus);
             return;
         }
+        QUrl assetUrl;
+        QString assetName;
+        qint64 assetSize = 0;
+        const QString archSuffix =
+            QStringLiteral("_") + linuxDebArchitecture() + QStringLiteral(".deb");
+        const QJsonArray assets = release.value(QStringLiteral("assets")).toArray();
+        for (const QJsonValue& value : assets) {
+            const QJsonObject asset = value.toObject();
+            const QString name = asset.value(QStringLiteral("name")).toString();
+            if (!name.endsWith(archSuffix))
+                continue;
+            const QString url = asset.value(QStringLiteral("browser_download_url")).toString();
+            if (url.isEmpty())
+                continue;
+            assetName = name;
+            assetUrl = QUrl(url);
+            assetSize = static_cast<qint64>(asset.value(QStringLiteral("size")).toDouble());
+            break;
+        }
+        linuxAssetUrl = assetUrl;
+        linuxAssetName = assetName;
+        linuxAssetSize = assetSize;
         status.state = UpdateState::Available;
         status.version = version;
         status.downloadUrl = QUrl(page);
+        status.downloadedPath.clear();
         status.error.clear();
         status.received = 0;
         status.total = 0;
@@ -580,9 +638,13 @@ struct UpdateService::Impl {
     }
 
     void linuxCheckUpToDate(Trigger trigger, int httpStatus) {
+        linuxAssetUrl.clear();
+        linuxAssetName.clear();
+        linuxAssetSize = 0;
         status.state = UpdateState::Idle;
         status.version = linuxInstalledVersion();
         status.downloadUrl.clear();
+        status.downloadedPath.clear();
         status.error.clear();
         status.received = 0;
         status.total = 0;
@@ -616,9 +678,149 @@ struct UpdateService::Impl {
                               {{QStringLiteral("trigger"), triggerName(trigger)},
                                {QStringLiteral("outcome"), QStringLiteral("failed")},
                                {QStringLiteral("http_status"), httpStatus},
-                               {QStringLiteral("detail"),
-                                detail.left(kMaximumDiagnosticBytes)}},
+                               {QStringLiteral("detail"), detail.left(kMaximumDiagnosticBytes)}},
                               QtWarningMsg);
+    }
+
+    void failLinuxDownload(const QString& error) {
+        status.state = UpdateState::Failed;
+        status.error = error;
+        emit q.statusChanged();
+        emit q.operationFinished(QStringLiteral("download"), QStringLiteral("failed"));
+    }
+
+    void requestLinuxDownload() {
+        if (linuxDownloadInFlight || linuxCheckInFlight)
+            return;
+        if (status.state != UpdateState::Available) {
+            emit q.operationFinished(QStringLiteral("download"), QStringLiteral("unsupported"));
+            return;
+        }
+        if (linuxAssetUrl.isEmpty() || linuxAssetName.isEmpty()) {
+            failLinuxDownload(QCoreApplication::translate(
+                "UpdateErrors", "No update package matches this installation"));
+            return;
+        }
+        QString directory = QStandardPaths::writableLocation(QStandardPaths::DownloadLocation);
+        if (directory.isEmpty())
+            directory = QDir::homePath();
+        if (!QDir().mkpath(directory)) {
+            failLinuxDownload(
+                QCoreApplication::translate("UpdateErrors", "Could not download update"));
+            return;
+        }
+        linuxDownloadTargetPath = QDir(directory).filePath(linuxAssetName);
+        linuxDownloadPartPath = linuxDownloadTargetPath + QStringLiteral(".part");
+        linuxDownloadFile.setFileName(linuxDownloadPartPath);
+        if (!linuxDownloadFile.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            linuxDownloadPartPath.clear();
+            failLinuxDownload(
+                QCoreApplication::translate("UpdateErrors", "Could not download update"));
+            return;
+        }
+        linuxDownloadCancelled = false;
+        linuxDownloadInFlight = true;
+        status.state = UpdateState::Downloading;
+        status.received = 0;
+        status.total = linuxAssetSize;
+        status.downloadedPath.clear();
+        status.error.clear();
+        emit q.statusChanged();
+
+        QNetworkRequest request(linuxAssetUrl);
+        request.setHeader(QNetworkRequest::UserAgentHeader, QString::fromLatin1(kLinuxUserAgent));
+        request.setRawHeader("Accept", "application/octet-stream");
+        request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
+                             QNetworkRequest::NoLessSafeRedirectPolicy);
+        request.setTransferTimeout(30000);
+        applyLinuxNetworkProxy(request);
+        QNetworkReply* reply = network->get(request);
+        linuxDownloadReply = reply;
+        QObject::connect(reply, &QNetworkReply::readyRead, &q, [this, reply] {
+            if (linuxDownloadReply == reply && linuxDownloadFile.isOpen())
+                linuxDownloadFile.write(reply->readAll());
+        });
+        QObject::connect(reply, &QNetworkReply::downloadProgress, &q,
+                         [this, reply](qint64 received, qint64 total) {
+                             if (linuxDownloadReply != reply)
+                                 return;
+                             status.received = received;
+                             if (total > 0)
+                                 status.total = total;
+                             emit q.statusChanged();
+                         });
+        QObject::connect(reply, &QNetworkReply::finished, &q,
+                         [this, reply] { finishLinuxDownload(reply); });
+    }
+
+    void finishLinuxDownload(QNetworkReply* reply) {
+        if (linuxDownloadReply != reply)
+            return;
+        linuxDownloadReply = nullptr;
+        linuxDownloadInFlight = false;
+        const bool cancelled = linuxDownloadCancelled;
+        linuxDownloadCancelled = false;
+        const QNetworkReply::NetworkError networkError = reply->error();
+        const int httpStatus = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString networkErrorText = reply->errorString();
+        if (linuxDownloadFile.isOpen()) {
+            if (networkError == QNetworkReply::NoError)
+                linuxDownloadFile.write(reply->readAll());
+            linuxDownloadFile.close();
+        }
+        reply->deleteLater();
+        const QString partPath = std::exchange(linuxDownloadPartPath, QString());
+        const QString targetPath = std::exchange(linuxDownloadTargetPath, QString());
+        if (cancelled || networkError == QNetworkReply::OperationCanceledError) {
+            if (!partPath.isEmpty())
+                QFile::remove(partPath);
+            status.state = UpdateState::Available;
+            status.received = 0;
+            status.total = 0;
+            emit q.statusChanged();
+            emit q.operationFinished(QStringLiteral("download"), QStringLiteral("cancelled"));
+            return;
+        }
+        if (networkError != QNetworkReply::NoError ||
+            (httpStatus != 0 && (httpStatus < 200 || httpStatus >= 300))) {
+            if (!partPath.isEmpty())
+                QFile::remove(partPath);
+            diagnostics::logEvent(
+                kDiagnosticsCategory, QStringLiteral("updater.linux_download"),
+                {{QStringLiteral("outcome"), QStringLiteral("failed")},
+                 {QStringLiteral("http_status"), httpStatus},
+                 {QStringLiteral("detail"), networkErrorText.left(kMaximumDiagnosticBytes)}},
+                QtWarningMsg);
+            failLinuxDownload(
+                QCoreApplication::translate("UpdateErrors", "Could not download update"));
+            return;
+        }
+        if (QFile::exists(targetPath) && !QFile::remove(targetPath)) {
+            if (!partPath.isEmpty())
+                QFile::remove(partPath);
+            failLinuxDownload(
+                QCoreApplication::translate("UpdateErrors", "Could not download update"));
+            return;
+        }
+        if (!QFile::rename(partPath, targetPath)) {
+            if (!partPath.isEmpty())
+                QFile::remove(partPath);
+            failLinuxDownload(
+                QCoreApplication::translate("UpdateErrors", "Could not download update"));
+            return;
+        }
+        status.state = UpdateState::Ready;
+        status.downloadedPath = targetPath;
+        const qint64 size = QFileInfo(targetPath).size();
+        status.received = size;
+        status.total = size;
+        status.error.clear();
+        emit q.statusChanged();
+        emit q.operationFinished(QStringLiteral("download"), QStringLiteral("success"));
+        diagnostics::logEvent(kDiagnosticsCategory, QStringLiteral("updater.linux_download"),
+                              {{QStringLiteral("outcome"), QStringLiteral("success")},
+                               {QStringLiteral("bytes"), size},
+                               {QStringLiteral("version"), status.version}});
     }
 #endif
 
@@ -1128,7 +1330,16 @@ struct UpdateService::Impl {
 #ifdef Q_OS_LINUX
     QNetworkAccessManager* network = nullptr;
     QPointer<QNetworkReply> linuxReply;
+    QPointer<QNetworkReply> linuxDownloadReply;
+    QFile linuxDownloadFile;
+    QString linuxDownloadPartPath;
+    QString linuxDownloadTargetPath;
+    QUrl linuxAssetUrl;
+    QString linuxAssetName;
+    qint64 linuxAssetSize = 0;
     bool linuxCheckInFlight = false;
+    bool linuxDownloadInFlight = false;
+    bool linuxDownloadCancelled = false;
 #endif
     QTimer handshakeTimeout;
     QTimer scheduleTimer;
@@ -1204,9 +1415,9 @@ const UpdateStatus& UpdateService::status() const {
 }
 UpdateCapabilities UpdateService::capabilities() const {
 #ifdef Q_OS_LINUX
-    // The Linux package is installed by the distribution package manager. The
-    // built-in checker reports new GitHub releases and opens their download page.
-    return {!managedByStore(), false, false};
+    // The Linux port downloads the release .deb in-process; installation is left
+    // to the distribution package manager.
+    return {!managedByStore(), !managedByStore(), false};
 #else
     return {!managedByStore(), !managedByStore(), !managedByStore()};
 #endif
@@ -1247,7 +1458,7 @@ bool UpdateService::managedByStore() const {
 }
 bool UpdateService::busy() const {
 #ifdef Q_OS_LINUX
-    return m_impl->linuxCheckInFlight;
+    return m_impl->linuxCheckInFlight || m_impl->linuxDownloadInFlight;
 #else
     return m_impl->process->state() != QProcess::NotRunning ||
            m_impl->lifecycle != Lifecycle::Stopped || m_impl->pendingOperation != Operation::None;
@@ -1394,9 +1605,7 @@ void UpdateService::check(bool manual) {
 
 void UpdateService::download() {
 #ifdef Q_OS_LINUX
-    // Linux packages are installed through the distribution package manager.
-    // The About page opens the release page instead because download is false.
-    emit operationFinished(QStringLiteral("download"), QStringLiteral("unsupported"));
+    m_impl->requestLinuxDownload();
 #else
     m_impl->request(Operation::Download, Trigger::User);
 #endif
@@ -1404,6 +1613,10 @@ void UpdateService::download() {
 
 void UpdateService::cancel() {
 #ifdef Q_OS_LINUX
+    if (m_impl->linuxDownloadReply) {
+        m_impl->linuxDownloadCancelled = true;
+        m_impl->linuxDownloadReply->abort();
+    }
     if (m_impl->linuxReply)
         m_impl->linuxReply->abort();
     return;

@@ -89,14 +89,6 @@
     <context>
         <name>ScreenshotOcrController</name>
         <message>
-            <source>Barcode recognition components are missing or damaged</source>
-            <translation>Компоненты распознавания штрихкодов отсутствуют или повреждены</translation>
-        </message>
-        <message>
-            <source>Barcode recognition failed</source>
-            <translation>Не удалось распознать штрихкод</translation>
-        </message>
-        <message>
             <source>Select an area to recognize</source>
             <translation>Выберите область для распознавания</translation>
         </message>

@@ -48,6 +48,10 @@
             <translation>Не удалось создать резервную копию текущего приложения</translation>
         </message>
         <message>
+            <source>Could not check for updates</source>
+            <translation>Не удалось проверить обновления</translation>
+        </message>
+        <message>
             <source>Could not clear update staging directory</source>
             <translation>Не удалось очистить каталог подготовки обновления</translation>
         </message>
@@ -110,6 +114,10 @@
         <message>
             <source>Could not download signed update metadata</source>
             <translation>Не удалось скачать подписанные метаданные обновления</translation>
+        </message>
+        <message>
+            <source>Could not download update</source>
+            <translation>Не удалось скачать обновление</translation>
         </message>
         <message>
             <source>Could not extract update archive entry</source>

@@ -24,6 +24,7 @@
 #include <QDesktopServices>
 #include <QEvent>
 #include <QFile>
+#include <QFileInfo>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
@@ -588,7 +589,13 @@ AboutPageWidget::AboutPageWidget(QWidget* parent, UrlOpener urlOpener,
                     openProjectLink(m_ui->updates->status().downloadUrl);
                 break;
             case UpdateState::Ready:
-                m_ui->updates->requestRestart();
+                if (!m_ui->updates->capabilities().install &&
+                    !m_ui->updates->status().downloadedPath.isEmpty()) {
+                    openProjectLink(QUrl::fromLocalFile(
+                        QFileInfo(m_ui->updates->status().downloadedPath).absolutePath()));
+                } else {
+                    m_ui->updates->requestRestart();
+                }
                 break;
             default:
                 m_ui->updates->check();
@@ -1090,15 +1097,26 @@ void AboutPageWidget::refreshUpdateStatus() {
         text = tr("Verifying update…");
         statusIcon = outlined::SafetyCertificate();
         break;
-    case UpdateState::Ready:
-        text = m_ui->updates->installsOnQuit()
-                   ? tr("Update %1 will install when you quit").arg(status.version)
-                   : tr("Ready to install %1").arg(status.version);
-        action = tr("Restart and update");
-        statusIcon = outlined::CheckCircle();
-        actionIcon = outlined::Reload();
-        statusColor = colors.colorSuccessText;
+    case UpdateState::Ready: {
+        const bool downloadedPackage =
+            !m_ui->updates->capabilities().install && !status.downloadedPath.isEmpty();
+        if (downloadedPackage) {
+            text = tr("Update downloaded: %1").arg(status.version);
+            action = tr("Open download folder");
+            statusIcon = outlined::CheckCircle();
+            actionIcon = outlined::FolderOpen();
+            statusColor = colors.colorSuccessText;
+        } else {
+            text = m_ui->updates->installsOnQuit()
+                       ? tr("Update %1 will install when you quit").arg(status.version)
+                       : tr("Ready to install %1").arg(status.version);
+            action = tr("Restart and update");
+            statusIcon = outlined::CheckCircle();
+            actionIcon = outlined::Reload();
+            statusColor = colors.colorSuccessText;
+        }
         break;
+    }
     case UpdateState::Applying:
         text = tr("Preparing to restart and update…");
         statusIcon = outlined::Sync();
@@ -1128,11 +1146,15 @@ void AboutPageWidget::refreshUpdateStatus() {
     m_ui->updateIcon->setPixmap(aboutIcon(statusIcon, m_ui->updateIcon->size(), this, statusColor));
     m_ui->updateStatus->setText(text);
     m_ui->updateStatus->setAccessibleName(text);
+    const bool downloadedPackage = status.state == UpdateState::Ready &&
+                                   !m_ui->updates->capabilities().install &&
+                                   !status.downloadedPath.isEmpty();
     const QString detail = status.state == UpdateState::Ready && m_ui->updates->installsOnQuit()
                                ? tr("Update %1 is ready. It will install after you quit and be "
                                     "available on your next launch")
                                      .arg(status.version)
-                               : QString();
+                           : downloadedPackage ? status.downloadedPath
+                                               : QString();
     m_ui->updateStatus->setToolTip(detail);
     m_ui->updateStatus->setAccessibleDescription(detail);
     m_ui->updateCheck->setText(checkAction);

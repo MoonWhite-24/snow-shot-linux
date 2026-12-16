@@ -48,6 +48,10 @@
             <translation>Could not back up the current application</translation>
         </message>
         <message>
+            <source>Could not check for updates</source>
+            <translation>Could not check for updates</translation>
+        </message>
+        <message>
             <source>Could not clear update staging directory</source>
             <translation>Could not clear update staging directory</translation>
         </message>
@@ -110,6 +114,10 @@
         <message>
             <source>Could not download signed update metadata</source>
             <translation>Could not download signed update metadata</translation>
+        </message>
+        <message>
+            <source>Could not download update</source>
+            <translation>Could not download update</translation>
         </message>
         <message>
             <source>Could not extract update archive entry</source>
