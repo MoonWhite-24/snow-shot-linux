@@ -94,6 +94,10 @@ class ScreenshotQrController final : public QObject {
     bool m_moveActive = false;
     bool m_editing = false;
     bool m_suspended = false;
+    // Set when a marker click opened the popover. A pinned popover stays until an explicit
+    // dismissal (outside press, Escape, copy/open, canvas hidden) instead of following the
+    // pointer or focus, which a layer-shell surface above the capture overlay cannot hold.
+    bool m_popoverPinned = false;
 };
 
 #endif // SNOW_SHOT_ENABLE_QR_RECOGNITION

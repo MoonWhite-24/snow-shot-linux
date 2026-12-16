@@ -1,5 +1,6 @@
 #include "snow_draw_engine_qt/snow_canvas_image.h"
 #include "snow_shot/platform/applicationqos.h"
+#include "snow_shot/platform/linux/layershelloverlay.h"
 #include "snow_shot/runtime/runtimeactivitytracker.h"
 #include "snow_shot/shortcuts/shortcutbinding.h"
 #include "snow_shot/presentation/screenshotqrcontroller.h"
@@ -229,6 +230,9 @@ class ScreenshotQrPopover final : public QWidget {
         const int maxY = std::max(available.top(), available.bottom() + 1 - height());
         move(std::clamp(x, available.left(), maxX),
              std::clamp(anchor.center().y() - height() / 2, available.top(), maxY));
+#ifdef Q_OS_LINUX
+        snow_shot::platform::linux::syncLayerOverlayMargins(this);
+#endif
         body->arrowY = anchor.center().y() - y();
         body->update();
     }
@@ -241,6 +245,13 @@ class ScreenshotQrPopover final : public QWidget {
         // winId() enforces native siblings on the canvas, disrupting marker hover.
         // Create only this tool while retaining its QObject and transient ownership.
         create();
+#ifdef Q_OS_LINUX
+        // The capture overlay is a layer-shell surface; a regular tool window would
+        // be stacked below it and stay invisible. Present this popover on LayerOverlay.
+        snow_shot::platform::linux::prepareLayerOverlay(
+            this, QStringLiteral("snow-shot-qr-popover"),
+            snow_shot::platform::linux::LayerOverlayKeyboard::OnDemand);
+#endif
         adqt::widgets::detail::setTopLevelToolTransientParent(this, owner);
 #if defined(Q_OS_MACOS)
         adqt::widgets::detail::syncMacTopLevelPopupOwnership(this);
@@ -281,6 +292,8 @@ ScreenshotQrController::ScreenshotQrController(ScreenshotQrRecognitionPort& reco
             showPopover(m_hoverMarker, false);
     });
     connect(&m_dismissTimer, &QTimer::timeout, this, [this] {
+        if (m_popoverPinned)
+            return;
         QWidget* focused = QApplication::focusWidget();
         if (m_popover && m_popover->isVisible() &&
             (m_popover->underMouse() || (focused && m_popover->isAncestorOf(focused))))
@@ -557,6 +570,7 @@ void ScreenshotQrController::refreshMarkers() {
 void ScreenshotQrController::showPopover(ScreenshotQrMarker* marker, bool focus) {
     if (!marker || !marker->isVisible() || marker->detection >= m_detections.size())
         return;
+    m_popoverPinned = focus;
     m_hoverTimer.stop();
     m_dismissTimer.stop();
     if (!m_popover) {
@@ -619,11 +633,14 @@ void ScreenshotQrController::dismissPopover() {
     m_dismissTimer.stop();
     m_hoverMarker.clear();
     m_popoverMarker.clear();
+    m_popoverPinned = false;
     if (m_popover)
         m_popover->hide();
 }
 
 void ScreenshotQrController::scheduleDismiss() {
+    if (m_popoverPinned)
+        return;
     m_hoverTimer.stop();
     m_hoverMarker.clear();
     m_dismissTimer.start();
@@ -651,8 +668,9 @@ bool ScreenshotQrController::eventFilter(QObject* watched, QEvent* event) {
         if (snow_shot::presentation::pointerHoverPositionWithin(widget, event))
             m_dismissTimer.stop();
         else if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave ||
-                 event->type() == QEvent::FocusOut)
+                 event->type() == QEvent::FocusOut) {
             scheduleDismiss();
+        }
         else if (event->type() == QEvent::LanguageChange) {
             m_popover->retranslate();
             if (!m_error.isEmpty()) {
@@ -664,26 +682,30 @@ bool ScreenshotQrController::eventFilter(QObject* watched, QEvent* event) {
     for (auto marker : m_markers) {
         if (marker != watched)
             continue;
-        if (snow_shot::presentation::pointerHoverPositionWithin(marker, event)) {
-            m_dismissTimer.stop();
-            if (m_hoverMarker != marker)
-                m_hoverTimer.stop();
-            m_hoverMarker = marker;
-            if (!m_hoverTimer.isActive() &&
-                (!m_popover || !m_popover->isVisible() || m_popoverMarker != marker))
-                m_hoverTimer.start();
-        } else if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave) {
-            scheduleDismiss();
-        } else if (event->type() == QEvent::LanguageChange) {
+        if (event->type() == QEvent::LanguageChange) {
             marker->setAccessibleName(tr("QR code %1").arg(marker->detection + 1));
+        } else if (!m_popoverPinned) {
+            // Hovering another marker must not steal a popover the user pinned by clicking.
+            if (snow_shot::presentation::pointerHoverPositionWithin(marker, event)) {
+                m_dismissTimer.stop();
+                if (m_hoverMarker != marker)
+                    m_hoverTimer.stop();
+                m_hoverMarker = marker;
+                if (!m_hoverTimer.isActive() &&
+                    (!m_popover || !m_popover->isVisible() || m_popoverMarker != marker))
+                    m_hoverTimer.start();
+            } else if (event->type() == QEvent::Leave || event->type() == QEvent::HoverLeave) {
+                scheduleDismiss();
+            }
         }
         break;
     }
     // Native presses reach QWindow before Qt dispatches them to the target QWidget.
     // Only classify the widget delivery; a non-widget receiver is not an outside click.
     if (widget && event->type() == QEvent::MouseButtonPress && !inPopover &&
-        widget != m_popoverMarker && m_popover && m_popover->isVisible())
+        widget != m_popoverMarker && m_popover && m_popover->isVisible()) {
         dismissPopover();
+    }
     if (widget && event->type() == QEvent::Paint) {
         for (auto marker : m_markers) {
             if (marker && marker->canvas == widget && marker->lastTransform &&

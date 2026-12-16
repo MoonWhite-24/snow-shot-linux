@@ -1003,6 +1003,7 @@ set(SNOW_SHOT_SETTINGS_SOURCES
     include/snow_shot/presentation/components/sectionheaderwidget.h
     include/snow_shot/presentation/components/confirmationskipbutton.h
     include/snow_shot/presentation/components/modalwindow.h
+    include/snow_shot/presentation/components/capturedialogs.h
     include/snow_shot/presentation/components/windowconfirmation.h
     include/snow_shot/presentation/components/overlaycontrolbutton.h
     include/snow_shot/presentation/components/overlayslider.h
@@ -2317,6 +2318,7 @@ if(UNIX AND NOT APPLE)
         src/platform/linux/portalscreenshot.cpp
         src/platform/linux/portalrequest_p.h
         src/platform/linux/shortcutkeynames_p.h
+        src/platform/linux/layershelloverlay.cpp
         src/platform/linux/waylandcapabilities.cpp
         src/platform/linux/x11globalshortcutbackend.cpp
         src/platform/linux/x11globalshortcutbackend_p.h
@@ -2343,6 +2345,7 @@ if(UNIX AND NOT APPLE)
     list(APPEND PROJECT_HEADERS
         include/snow_shot/platform/linux/kwinscreenshotbackend.h
         include/snow_shot/platform/linux/kwinwindowstacking.h
+        include/snow_shot/platform/linux/layershelloverlay.h
         include/snow_shot/platform/linux/portalscreencast.h
         include/snow_shot/platform/linux/portalscreenshot.h
         include/snow_shot/platform/linux/waylandcapabilities.h

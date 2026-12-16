@@ -61,6 +61,10 @@ class ScreenshotFloatingToolPaletteWindow : public QWidget {
     void resetPhysicalSizeInvariant();
     void moveContentTo(const QPoint& position);
     QPoint contentPosition() const;
+    // Logical global position of the palette host's top-left corner. Unlike
+    // QWidget::mapToGlobal() this stays correct on Wayland layer-shell surfaces,
+    // whose position the compositor controls through margins.
+    QPoint hostGlobalPosition() const;
     QRect occupiedContentRect() const;
     QRect visualContentRect() const;
     QRect fullContentRect() const;

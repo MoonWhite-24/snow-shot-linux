@@ -389,6 +389,19 @@ QPoint ScreenshotFloatingToolPaletteWindow::contentPosition() const {
     return pos() + contentOffset();
 }
 
+QPoint ScreenshotFloatingToolPaletteWindow::hostGlobalPosition() const {
+    if (m_paletteHost == nullptr) {
+        return {};
+    }
+#ifdef Q_OS_LINUX
+    if (m_layerShellConfigured && m_lastRequestedContentPositionValid) {
+        const QPoint windowTopLeft = m_lastRequestedContentPosition - contentOffset();
+        return windowTopLeft + m_paletteHost->pos();
+    }
+#endif
+    return m_paletteHost->mapToGlobal(QPoint());
+}
+
 void ScreenshotFloatingToolPaletteWindow::applyContentGeometry(const QPoint& position,
                                                                const QSize& windowSize) {
     QPoint windowPosition = position - contentOffset();

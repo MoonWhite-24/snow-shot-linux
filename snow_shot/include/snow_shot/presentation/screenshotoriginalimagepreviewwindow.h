@@ -137,6 +137,7 @@ class ScreenshotOriginalImagePreviewWindow final : public QWidget {
     bool m_userPositioned = false;
     bool m_autoPlacementPending = false;
     bool m_nativePublicationPending = false;
+    bool m_layerOverlay = false;
     bool m_formula = false;
     bool m_dimmed = false;
     QColor m_background;

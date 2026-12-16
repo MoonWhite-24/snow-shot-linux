@@ -37,6 +37,7 @@
 #include <QWindow>
 
 #ifdef Q_OS_LINUX
+#include "snow_shot/platform/linux/layershelloverlay.h"
 #include "snow_shot/platform/linux/waylandcapabilities.h"
 #include <LayerShellQt/window.h>
 #endif
@@ -113,6 +114,9 @@ ScreenshotOverlayWindow::ScreenshotOverlayWindow(ScreenshotOverlayEventSink& eve
                                                  SnowCanvasWidget* canvas, QWidget* parent)
     : QWidget(parent), m_eventSink(eventSink), m_canvas(canvas) {
 #ifdef Q_OS_LINUX
+    // Dialogs and helper surfaces opened during capture must be promoted above
+    // this surface; they need a way to recognize it.
+    snow_shot::platform::linux::markCaptureOverlay(this);
     // xdg_toplevel windows cannot be positioned or span outputs on Wayland. On
     // compositors without the layer-shell protocol (GNOME/Mutter), show each
     // per-display overlay as a normal fullscreen window instead of a Tool
@@ -516,6 +520,14 @@ void ScreenshotOverlayWindow::beginScrollingThumbnail(const QRect& localSelectio
         connect(m_scrollingThumbnail, &ScreenshotScrollingThumbnailWidget::trimBoundaryMoved, this,
                 &ScreenshotOverlayWindow::scrollingThumbnailTrimBoundaryMoved);
     }
+#ifdef Q_OS_LINUX
+    // The thumbnail is an independent top-level window; promote it above the
+    // capture overlay. Re-apply on every run because its native surface is
+    // released between captures.
+    snow_shot::platform::linux::prepareLayerOverlay(
+        m_scrollingThumbnail, QStringLiteral("snow-shot-scrolling-thumbnail"),
+        snow_shot::platform::linux::LayerOverlayKeyboard::None);
+#endif
 
     m_scrollingThumbnailAnchor = localSelection.normalized();
     m_scrollingThumbnailMode = mode;
@@ -927,6 +939,19 @@ void ScreenshotOverlayWindow::hideForNativeSurfaceRelease() {
 
 void ScreenshotOverlayWindow::releaseNativeSurface() {
     hideForNativeSurfaceRelease();
+#ifdef Q_OS_LINUX
+    // The pooled overlay keeps the same SnowCanvasWidget while destroy()
+    // recreates its QWindow. Qt's fcitx5 platform input context skips
+    // setFocusObject() when the focus object pointer is unchanged, so if the
+    // canvas is still the focus object it never creates an input context for
+    // the recreated QWindow; IME keys then fall through as literal text on the
+    // next capture. Move widget focus back to the overlay widget (which does
+    // not have the same stale focus object) before releasing the surface.
+    if (QWidget* focusWidget = qobject_cast<QWidget*>(QGuiApplication::focusObject());
+        focusWidget != nullptr && (focusWidget == this || isAncestorOf(focusWidget))) {
+        focusWidget->clearFocus();
+    }
+#endif
     clearScrollingResultPreview();
 #ifdef Q_OS_LINUX
     // The native surface is about to be destroyed. LayerShellQt config is tied

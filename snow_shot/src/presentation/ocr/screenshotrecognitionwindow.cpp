@@ -15,6 +15,7 @@
 #include "snow_shot/presentation/screenshotimageconversionview.h"
 #endif
 #include "snow_shot/platform/screenshotnative.h"
+#include "snow_shot/platform/linux/layershelloverlay.h"
 
 #include "snow_shot/presentation/screenshotocrpresentation.h"
 #include "snow_shot/presentation/screenshotocrtexttransform.h"
@@ -593,6 +594,14 @@ bool ScreenshotRecognitionWindow::present(const Config& config) {
                 handle->setTransientParent(config.transientOwner->windowHandle());
             }
         }
+#ifdef Q_OS_LINUX
+        // The screenshot overlay is a layer-shell surface on LayerTop; a plain
+        // Qt::Tool window would be covered by the frozen screenshot. Present the
+        // result surface on LayerOverlay so recognized text remains visible.
+        snow_shot::platform::linux::prepareLayerOverlay(
+            this, QStringLiteral("snow-shot-recognition"),
+            snow_shot::platform::linux::LayerOverlayKeyboard::OnDemand);
+#endif
     }
     // The selection owns this surface's size. Native edge resizing must not
     // intercept the mouse events used to resize the screenshot selection.
@@ -600,6 +609,10 @@ bool ScreenshotRecognitionWindow::present(const Config& config) {
         setFixedSize(config.geometry.size());
     }
     setGeometry(config.geometry);
+#ifdef Q_OS_LINUX
+    if (m_presentationMode == PresentationMode::TopLevelWindow)
+        snow_shot::platform::linux::syncLayerOverlayMargins(this);
+#endif
     show();
     if (m_presentationMode == PresentationMode::TopLevelWindow) {
         raise();
@@ -631,6 +644,10 @@ bool ScreenshotRecognitionWindow::updateSelectionGeometry(const QRect& geometry,
         setFixedSize(geometry.size());
     }
     setGeometry(geometry);
+#ifdef Q_OS_LINUX
+    if (m_presentationMode == PresentationMode::TopLevelWindow)
+        snow_shot::platform::linux::syncLayerOverlayMargins(this);
+#endif
     synchronizeTextLayer();
     update();
     refreshOriginalImagePreview();

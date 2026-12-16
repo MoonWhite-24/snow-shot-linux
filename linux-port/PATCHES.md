@@ -1221,3 +1221,215 @@ Wayland 窗口，而不是失效。
 - 输入法检查：fcitx5 正常运行，Wayland 前端与 Rime 输入法已加载；
   `QT_IM_MODULE`/`GTK_IM_MODULE`/`XMODIFIERS` 均为 fcitx；无崩溃日志。
   本次“输入被打断”不是输入法故障，而是上面的焦点窗口问题。
+
+## 1.8.3-3：全局鼠标手势、Linux 内置更新检查与输入法事故
+
+### 1. 全局鼠标手势与桌面快捷键冲突
+
+- Linux 默认不再给 `screenshot_copy` / `screenshot_fixed` / `screenshot_ocr`
+  绑定 `windows`（Super）+鼠标。KDE/GNOME 都用 Super+拖动移动窗口，默认
+  绑定会误触发截图并抢键盘；需要手势的用户可在设置里显式配置。
+- `LinuxGlobalMouseBackend::pushConfiguration()` 只有在确实存在绑定时才向
+  KWin 插件发送 `enabled:true`。没有绑定（或用户关闭手势）时发送
+  `{"bindings":[],"enabled":false}`，插件的全局输入过滤器完全惰性，不再
+  经过按键/指针匹配逻辑。
+- 用户现有配置已把三组手势置空，并通过 D-Bus 监视确认插件收到
+  `enabled:false`。
+
+### 2. Linux 内置更新检查（1.8.3-3）
+
+- Linux 包原来没有 `snow-shot-updater` 可执行文件，About 页只能显示
+  “Automatic updates are unavailable”。现在 `UpdateService` 在 Linux 上
+  直接查询
+  `https://api.github.com/repos/MoonWhite-24/snow-shot-linux/releases/latest`，
+  用编译期 `SNOW_SHOT_LINUX_PORT_VERSION`（由 `linux-port/VERSION` 传入）
+  与 `tag_name` 比较；上游版本和 Debian 修订号分别比较（如 1.8.3-4 >
+  1.8.3-3）。
+- 发现新版本时：About 页显示“Update available: <版本>”，按钮“View update
+  details”用 GitHub 返回的 `html_url` 打开 release 页面；若 API 没给
+  `html_url`，回退到
+  `https://github.com/MoonWhite-24/snow-shot-linux/releases/tag/<tag>`，不会
+  再出现测试用的 example.com。
+- 自动检查：启动 30 秒后一次、之后每 24 小时一次；托盘通知每个版本只弹
+  一次（记录在 cache 的 `linux-notified-version`）。Linux 不自动下载/安装，
+  仍由发行版包管理器安装 `.deb`；`download`/`install` capability 为 false。
+- 可用环境变量 `SNOW_SHOT_LINUX_UPDATE_API` 指向本地假 release JSON，用于
+  离线验收（测试专用，不写入包内配置）。
+
+### 3. 输入法事故与恢复（重要）
+
+- 20:51 调试时误执行 `fcitx5-remote -e`，退出了 **KWin 通过
+  `kwinrc` 的 `InputMethod` 启动的 fcitx5**。随后 D-Bus 自动拉起的
+  fcitx5 不是 KWin 的输入法进程；所有输入上下文 `focus:0`，Rime 收不到
+  按键，表现为“输入法还没修复”。
+- 恢复：在 KWin 的 `/VirtualKeyboard` 上把 `enabled` 置 false 再置 true，
+  KWin 重新拉起 fcitx5（父进程为 kwin_wayland）；再点进 Orca 输入框，
+  `focus:1`，`fcitx5-remote -n` 为 `rime`、状态 2；实测输入“测试”成功并
+  清空，未发送。
+- 注意：KDE Wayland 下不要用 `fcitx5-remote -e` 退出输入法；确需重启时用
+  KWin 虚拟键盘开关或重新登录，让 KWin 重新建立输入法通道。普通
+  `fcitx5 -d`/D-Bus 激活的实例不能替代 KWin 启动的输入法进程。
+
+## 2026-12-15：截图文本工具第二次截图输入法失效修复
+
+用户反馈截图文本工具里中文输入“敲着会有字消失、预选不行、字母也会消失”。
+复现确认：同一 `snow_shot` 进程**第一次截图**文本工具输入法正常（预选、
+候选窗、中文提交均正常），从**第二次截图**起输入法失效：敲 `shijie` 时
+画布直接出现字面字母 `shijie`，没有预选和候选窗，空格也直接插入空格。
+
+### 根因
+
+- 覆盖层池在每次截图结束时 `releaseNativeSurface()` 调用
+  `QWidget::destroy(true, true)` 释放原生窗口，下一次 `restoreNativeSurface()`
+  用 `winId()` 重建新的 `QWindow`，但覆盖层和 `SnowCanvasWidget` 对象本身保留复用。
+- 第一次截图隐藏覆盖层时，`QWidget::hide()` 只清了 `focusWidget`，
+  `QGuiApplication::focusObject()` 仍然指向 `SnowCanvasWidget`。
+- fcitx5 的 Qt6 平台输入法插件 `QFcitxPlatformInputContext::setFocusObject()`
+  在 `lastObject_ == realFocusObject` 时直接返回；因此新 `QWindow` 恢复显示后
+  再次聚焦同一个 `SnowCanvasWidget` 时，插件不会更新 `lastWindow_`、也不会为新
+  `QWindow` 创建输入上下文（旧窗口销毁时旧上下文已从 `icMap_` 删除）。
+- 之后 `filterEvent()` 的 `validICByWindow(focusWindowWrapper())` 返回空，
+  所有按键按普通 `QKeyEvent` 落到 `SnowCanvasWidget`，被当作字面文本插入；
+  表现为没有预选/候选窗，敲拼音只出现字母。
+
+### 修复
+
+- `ScreenshotOverlayWindow::releaseNativeSurface()` 在 `hideForNativeSurfaceRelease()`
+  之后、`destroy(true, true)` 之前：若当前 `QGuiApplication::focusObject()`
+  是覆盖层自身或其子控件（如 `SnowCanvasWidget`），调用 `clearFocus()`。
+  Qt 会把焦点对象切回覆盖层顶层控件（不同指针）；下一次截图画布重新获得焦点时
+  `focusObject` 指针变化，fcitx5 插件重新执行 `setFocusObject()`，为重建的
+  `QWindow` 创建并聚焦新的输入上下文。修改文件为
+  `snow_shot/src/presentation/overlay/screenshotoverlaywindow.cpp`。
+
+### 验收（真实应用 + 嵌套 KWin）
+
+- 环境：Xvfb 1920×1080 上运行 KWin 6.3.6（`--x11-display` 窗口模式，1536×864
+  逻辑输出、scale 1.25），私有 D-Bus 会话中运行隔离 fcitx5 + Rime（复制用户配置），
+  模拟 `org.kde.KWin.ScreenShot2`，启动真实的 `/opt/snow-shot/snow_shot`
+  与修复后的 `build/linux-debug/snow_shot/snow_shot`。
+- 修复前（真实 1.8.3-3）：第一次截图文本工具正常；取消后按 F1 第二次截图，
+  鼠标选“文字”工具、点击画布、输入 `shijie` → 画布直接出现 `shijie`，
+  无候选窗，空格插入空格；再输入 `ceshi` 得到字面 `shijie ceshi`。
+- 修复后（`build/linux-debug/snow_shot/snow_shot`）：
+  - 同一进程连续三次截图（F1 触发第 2、3 次），每次都鼠标拖选、点击文字工具、
+    点击画布、输入拼音：三次均显示预选和候选窗并正确提交“你好”“世界”“中国”。
+  - 第二次截图快速输入 `nihaoshijie`（15ms/键）→ 预选 `ni hao shi jie`、
+    候选“1 你好世界”，空格提交“你好世界”；继续快速输入
+    `zhonghuarenmingongheguo` → 提交“中华人民共和国”。
+  - 第二次截图预选中按两次 BackSpace、空格提交、数字 `2` 选候选均正常。
+- 未处理（待用户确认后再做）：重新打包 `.deb`（当前版本 `1.8.3-3`）及安装
+  到 `/opt/snow-shot`；上传 GitHub 需用户先确认。
+
+## 2026-12-16：六项未覆盖功能实机验收与覆盖层上的对话框/浮窗修复
+
+针对验收报告里标为“未覆盖/未能确认”的六项（滚动截图、屏幕录制、文本翻译、
+二维码识别、“另存为”文件对话框、Ctrl+D OCR 结果面板文字渲染），在嵌套
+KWin 6.3.6（Xvfb + 私有 D-Bus + 模拟 `org.kde.KWin.ScreenShot2`）中通过真实
+应用界面逐项测试，并修复了发现的实际缺陷。
+
+### 发现的缺陷与修复
+
+1. **“另存为”文件对话框在截图覆盖层下不可见**（系统对话框模式）
+   - 覆盖层是 Wayland layer-shell（LayerTop），普通顶层窗口在 layer 2，被冻结
+     画面盖住。
+   - 新增 `snow_shot/include/snow_shot/presentation/components/capturedialogs.h`：
+     `capture_dialogs::getSaveFileName()` / `getExistingDirectory()` 在
+     `captureOverlayVisible()` 时创建进程内 `QFileDialog`，通过
+     `prepareDialogAboveCaptureOverlay()` 提升到 LayerOverlay 并居中；
+     非截图场景仍走平台原生静态对话框。
+   - `ScreenshotController::saveSelectionWithSystemDialog`、
+     `saveRecognitionResultWithSystemDialog`、`ScreenshotSaveAsFileDialog`
+     的目录选择改用上述封装；`ScreenshotController` 与
+     `ScreenshotRecognitionFileExport` 不再直接调用静态 `QFileDialog`。
+
+2. **Qt 自带覆盖确认框不可见，且拒绝替换后对话框消失**
+   - 非原生 `QFileDialog` 的覆盖确认是 `accept()` 内部弹出的 `QMessageBox`，
+     同样落在 layer 2。
+   - `capturedialogs.h` 统一设置 `DontConfirmOverwrite`；`CaptureSaveFileDialog`
+     子类在 `accept()` 内、对话框保持 mapped 的状态下弹出
+     `confirmOverwriteAboveCaptureOverlay()`（沿用 Qt `QFileDialog` 翻译上下文的
+     “已存在/是否替换”文案，提升到 LayerOverlay 并居中）。选“否”后对话框原地
+     保留（旧实现隐藏再 `exec()` 会让 Wayland 重建普通表面并再次被遮挡）；选
+     “是”才真正接受。
+   - 识别结果保存路径（`ScreenshotRecognitionFileExport::confirmOverwrite`）的
+     “替换现有文件”确认框同样通过 `prepareDialogAboveCaptureOverlay()` 提升，
+     已验证“取消/替换”均可见可用。
+
+3. **OCR 附带“原图预览”浮窗错位到屏幕右侧**
+   - `ScreenshotOriginalImagePreviewWindow::nativeClientRect()` 使用
+     `mapToGlobal()`，layer-shell 表面下 Qt 报告窗口位置为 (0,0)，导致按
+     0 宽的 resultRect 计算落点。
+   - Linux 且 `isLayerOverlay(widget)` 时改为使用顶层控件请求位置；
+     `present()` 在截图期间调用 `prepareLayerOverlay(..., "snow-shot-original-preview",
+     Keyboard::None)`，并跳过会重建表面的 `setWindowFlag(WindowStaysOnTopHint)`。
+
+4. **layer-shell 表面在 map 后位置被 Qt 重置为 (0,0)**
+   - `layershelloverlay.cpp` 的边距监听器原来在 Qt 映射后发出的合成
+     `Move(0,0)` 时把 margins 清成 0，导致提升的对话框（含 AdModal）全部跑到
+     左上角。
+   - 监听器记录最近一次请求的 origin：可见状态下收到 `Move(0,0)` 且已有非零
+     origin 时视为合成移动，保留原 margins；`Resize`/`Show` 使用记录 origin；
+     显式调用 `syncLayerOverlayMargins()` 仍以当前 `pos()` 更新 origin。
+   - `prepareLayerOverlay()` 增加 `LayerOverlayKeyboard` 参数
+     （None/OnDemand/Exclusive），新增 `isLayerOverlay()`、
+     `captureOverlayVisible()`（`ScreenshotOverlayWindow` 构造时
+     `markCaptureOverlay()`）与 `prepareDialogAboveCaptureOverlay()`（提升 +
+     居中 + 限幅到屏幕可用区域）。
+
+5. **AdModal 窗口在截图期间不可见**
+   - `ant_design_qt` `AdModalService` 新增静态 `WindowSurfacePreparer` 钩子，
+     `AdModal::prepareSurfaceForShow()` 在所有窗口模式显示路径
+     （`present`/`presentWithoutActivating`/`setOpen`/`setOpenInternal`）前调用；
+     `main.cpp` 在 Linux 安装钩子：覆盖层可见时把弹窗提升到 LayerOverlay
+     （`snow-shot-modal`，键盘 Exclusive）。
+   - 覆盖滚动截图提示、自定义“保存为文件”对话框等 AdModal 因此能在覆盖层上方
+     显示、居中并接收输入。
+   - `screenshotsaveasfiledialog.cpp` 移除手动的 layer 提升，统一由钩子处理。
+
+6. **滚动截图缩略图/工具栏相关**
+   - `ScreenshotOverlayWindow::beginScrollingThumbnail()` 为滚动缩略图调用
+     `prepareLayerOverlay(..., "snow-shot-scrolling-thumbnail", Keyboard::None)`，
+     缩略图显示在覆盖层之上。
+   - `ScreenshotFloatingToolPaletteWindow::hostGlobalPosition()`（Linux
+     layer-shell 下由 `m_lastRequestedContentPosition` 计算 host 的逻辑全局位置）
+     替代 `mapToGlobal()`，`ScreenshotScrollingCaptureController::initialUiOverlapsSelection()`
+     用它判断工具栏是否与选区重叠；修复后“滚动截图时捕获界面”提示能正常弹出。
+
+### 验收结果（嵌套 KWin，真实 `build/linux-debug/snow_shot/snow_shot`）
+
+- **“另存为”系统对话框**：截图选区后 Ctrl+S，进程内 `QFileDialog` 居中显示在
+  覆盖层之上；输入文件名保存 1127×627 PNG，截图流程关闭；Esc 取消后覆盖层保留。
+  已存在文件名 → 居中确认框（已存在/替换）；选“否”对话框原地保留，再次保存
+  选“是”后文件被替换且截图关闭。
+- **识别结果另存为**：二维码识别结果模式 Ctrl+S 保存 `.txt`；覆盖时居中显示
+  “替换以下现有文件？”确认框；取消保持原文件与截图界面，替换后写入
+  `https://snowshot.example/qr-test` 并关闭截图。
+- **自定义 AdModal 保存对话框**：Ctrl+S 打开“保存为文件”窗口，现居中显示在
+  覆盖层上方（修复前在左上角）；目录选择按钮打开的 `QFileDialog` 同样居中可见，
+  Esc 返回后点击“保存”写出 PNG。
+- **滚动截图**：`L` 启动后伪造帧源持续采集，缩略图显示在覆盖层上方；Ctrl+C
+  结束并通过剪贴板客户端读回 1127×1177 拼接图。满屏选区触发“滚动截图时捕获
+  界面”AdModal，居中显示且按钮可点击（选择“隐藏界面”后设置落盘为
+  `capture_ui_in_scrolling_screenshot=false` 并生成确认标记，滚动正常开始）。
+- **屏幕录制**：选区后 Ctrl+R 立即开始，顶部 HUD 显示计时；HUD 暂停/继续按钮
+  有效；点击停止后生成可播放 MP4（h264 900×500，ffprobe 解析正常、可解码）。
+- **文本翻译**：选英文区 Ctrl+T，经本地模拟 OpenAI 兼容服务流式返回后，选区内
+  显示译文并保留识别工具栏；请求携带 `Authorization: Bearer <key>` 与
+  `stream:true`。
+- **二维码识别**：自动识别后点击标记，弹出层显示 `https://snowshot.example/qr-test`；
+  “复制文本”后剪贴板读回同一文本。关闭自动识别后 Ctrl+Q 进入文本编辑模式，
+  结果面板与工具栏正常显示。
+- **Ctrl+D OCR**：识别完成后文本覆盖在选区内，附带原图预览浮窗位于选区上方，
+  不再偏出屏幕；识别工具栏（格式/标点/语言）正常显示。
+
+### 说明与限制
+
+- 嵌套 KWin 只能用 QPainter 后端，真实 `org.kde.KWin.ScreenShot2` 不注册；测试用
+  模拟服务按 Xvfb 根窗口抓帧（滚动模式返回确定性合成文档帧）。真实 KDE/OpenGL
+  会话下的 ScreenShot2 路径与之前一致，未在本次环境复测。
+- 录制音频（PipeWire/系统声/麦克风）与全局快捷键（KGlobalAccel）在嵌套会话中
+  不可用，未覆盖；Linux 录制的停止/暂停通过 HUD 按钮验证，`LinuxRecordingIndicator`
+  为不接收键盘焦点的纯鼠标控件（沿用现有设计）。
+- 测试配置与脚本均在 `/tmp/snowaccept` 私有目录，验收后已清理；未重新打包/安装/
+  上传。

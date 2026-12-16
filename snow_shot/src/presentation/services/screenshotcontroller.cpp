@@ -89,6 +89,7 @@
 #include "snow_shot/presentation/screenshotrecognitionfileexport.h"
 #include "snow_shot/presentation/screenshotsaveasfiledialog.h"
 #include "snow_shot/presentation/screenshotdialogowner.h"
+#include "snow_shot/presentation/components/capturedialogs.h"
 #include "snow_shot/presentation/components/windowconfirmation.h"
 #include "widgets/modal.h"
 #include "widgets/message.h"
@@ -5842,7 +5843,7 @@ void ScreenshotController::Impl::saveSelectionWithSystemDialog(
         if (m_manualSaveDialogForTest)
             return m_manualSaveDialogForTest(defaults.initialPath, &selectedFilter);
 #endif
-        return QFileDialog::getSaveFileName(
+        return snow_shot::presentation::capture_dialogs::getSaveFileName(
             dialogOwner.data(),
             QCoreApplication::translate("ScreenshotController", "Save screenshot"),
             defaults.initialPath, ScreenshotImageFileService::saveDialogFilter(), &selectedFilter);
@@ -5918,7 +5919,7 @@ void ScreenshotController::Impl::saveRecognitionResultWithSystemDialog(
                                                       timestamp, names),
         QLatin1Char('.') + ScreenshotRecognitionFileExport::extension(snapshot.kind)));
     QString selectedFilter;
-    QString selectedPath = QFileDialog::getSaveFileName(
+    QString selectedPath = snow_shot::presentation::capture_dialogs::getSaveFileName(
         dialogOwner.data(),
         QCoreApplication::translate("ScreenshotController", "Save recognition result"), initialPath,
         ScreenshotRecognitionFileExport::dialogFilter(snapshot.kind), &selectedFilter,

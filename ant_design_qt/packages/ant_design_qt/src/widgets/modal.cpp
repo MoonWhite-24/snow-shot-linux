@@ -1124,6 +1124,11 @@ QWidget* effectiveFocusTarget(QWidget* widget) {
   return widget;
 }
 
+AdModalService::WindowSurfacePreparer& windowSurfacePreparerStorage() {
+  static AdModalService::WindowSurfacePreparer preparer;
+  return preparer;
+}
+
 }  // namespace
 
 AdModal* AdModalService::create(const Request& request, QObject* lifetimeOwner,
@@ -1509,6 +1514,7 @@ void AdModal::present() {
   if (overlay_->isMinimized()) {
     overlay_->setWindowState(overlay_->windowState() & ~Qt::WindowMinimized);
   }
+  prepareSurfaceForShow();
   overlay_->show();
   overlay_->raise();
   overlay_->activateWindow();
@@ -1528,6 +1534,7 @@ void AdModal::presentWithoutActivating() {
     pendingCloseReason_.reset();
     setOpenInternal(true, true, false);
   } else if (overlay_) {
+    prepareSurfaceForShow();
     detail::showWindowWithoutActivating(overlay_);
   }
 }
@@ -1544,6 +1551,7 @@ void AdModal::setOpen(bool value) {
       applyVisualStyle();
       syncOverlayGeometry();
       if (overlay_) {
+        prepareSurfaceForShow();
         overlay_->show();
         restackOpenModals(ownerWindow_ ? ownerWindow_.data() : resolveOwnerWindow());
         if (usesWindowSurface()) {
@@ -1838,6 +1846,14 @@ void AdModal::setRenderContainer(QWidget* value) {
 }
 
 QWidget* AdModal::contentWidget() const { return contentWidget_; }
+
+QWidget* AdModal::ensureWindowSurface() {
+  if (!usesWindowSurface()) {
+    return nullptr;
+  }
+  ensureOverlay();
+  return overlay_ ? overlay_.data() : nullptr;
+}
 
 void AdModal::setContentWidget(QWidget* widget) {
   if (contentWidget_ == widget) {
@@ -2850,6 +2866,17 @@ void AdModal::syncOverlayGeometry() {
   activateWidgetLayouts(overlay_);
 }
 
+void AdModal::prepareSurfaceForShow() {
+  if (!overlay_ || !usesWindowSurface()) {
+    return;
+  }
+  const AdModalService::WindowSurfacePreparer& preparer = AdModalService::windowSurfacePreparer();
+  if (!preparer) {
+    return;
+  }
+  preparer(overlay_.data(), ownerWindow_ ? ownerWindow_.data() : resolveOwnerWindow());
+}
+
 void AdModal::syncWindowModeGeometry(bool preservePosition) {
   if (!overlay_) {
     return;
@@ -3768,6 +3795,7 @@ void AdModal::setOpenInternal(bool value, bool emitSignal, bool activate) {
       applyVisualStyle();
       syncOverlayGeometry();
       if (overlay_) {
+        prepareSurfaceForShow();
         if (!activate) {
           detail::showWindowWithoutActivating(overlay_);
           return;
@@ -3804,6 +3832,7 @@ void AdModal::setOpenInternal(bool value, bool emitSignal, bool activate) {
         static_cast<ModalOverlayWidget*>(overlay_.data())
             ->setWindowModeModality(windowModality_, ownerWindow_);
       }
+      prepareSurfaceForShow();
       if (activate) {
         overlay_->show();
       } else {
@@ -3969,6 +3998,14 @@ void AdModalService::closeAll() {
       modal->close();
     }
   }
+}
+
+void AdModalService::setWindowSurfacePreparer(WindowSurfacePreparer preparer) {
+  windowSurfacePreparerStorage() = std::move(preparer);
+}
+
+const AdModalService::WindowSurfacePreparer& AdModalService::windowSurfacePreparer() {
+  return windowSurfacePreparerStorage();
 }
 
 }  // namespace adqt::widgets

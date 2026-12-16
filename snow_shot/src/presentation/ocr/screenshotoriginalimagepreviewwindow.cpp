@@ -11,6 +11,9 @@
 #include "../../platform/macos/windowcursorcoordinator.h"
 #include "snow_shot/platform/screenshotnative.h"
 #endif
+#ifdef Q_OS_LINUX
+#include "snow_shot/platform/linux/layershelloverlay.h"
+#endif
 
 #include <QApplication>
 #include <QEvent>
@@ -339,6 +342,18 @@ QRect ScreenshotOriginalImagePreviewWindow::nativeClientRect(QWidget* widget) {
             .intersected(native);
     }
 #endif
+#ifdef Q_OS_LINUX
+    // A layer-shell surface is positioned by the compositor, so Qt reports its
+    // window position as (0, 0). The widget keeps the requested top-level
+    // geometry, which is what placement math needs.
+    if (snow_shot::platform::linux::isLayerOverlay(widget)) {
+        QWidget* topLevel = widget->window();
+        const QPoint origin = topLevel->pos() +
+                              (widget == topLevel ? QPoint()
+                                                  : widget->mapTo(topLevel, QPoint()));
+        return QRect(origin, widget->size());
+    }
+#endif
     return QRect(widget->mapToGlobal(QPoint()), widget->size());
 }
 
@@ -547,6 +562,16 @@ bool ScreenshotOriginalImagePreviewWindow::present(
         hide();
         return false;
     }
+#ifdef Q_OS_LINUX
+    // During capture the overlay is a layer-shell surface on LayerTop; a plain tool
+    // window would stay behind the frozen frame. Promote the preview onto the overlay
+    // layer so it is visible next to the recognition result.
+    if (snow_shot::platform::linux::captureOverlayVisible()) {
+        m_layerOverlay = snow_shot::platform::linux::prepareLayerOverlay(
+            this, QStringLiteral("snow-shot-original-preview"),
+            snow_shot::platform::linux::LayerOverlayKeyboard::None);
+    }
+#endif
     synchronizeHintSurface();
     refreshStacking();
     if (!isVisible()) {
@@ -659,7 +684,8 @@ void ScreenshotOriginalImagePreviewWindow::refreshStacking() {
         return;
     }
 #endif
-    if (windowFlags().testFlag(Qt::WindowStaysOnTopHint) != m_staysOnTop)
+    if (!m_layerOverlay &&
+        windowFlags().testFlag(Qt::WindowStaysOnTopHint) != m_staysOnTop)
         setWindowFlag(Qt::WindowStaysOnTopHint, m_staysOnTop);
 }
 

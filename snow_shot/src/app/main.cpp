@@ -13,6 +13,9 @@
 #include "snow_shot/presentation/components/icons/snowshoticons.h"
 #include "snow_shot/presentation/styles/thememanager.h"
 #include "snow_shot/presentation/settings/applicationpriority.h"
+#ifdef Q_OS_LINUX
+#include "snow_shot/platform/linux/layershelloverlay.h"
+#endif
 #include "snow_shot/platform/windows/autostartregistration.h"
 #include "snow_shot/platform/windows/administratorlaunch.h"
 #ifdef Q_OS_WIN
@@ -48,6 +51,7 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QWidget>
 #include <QJsonDocument>
 #include <QJsonArray>
 #include <QJsonObject>
@@ -525,6 +529,17 @@ int main(int argc, char* argv[]) {
     // through dedicated canvas backing stores instead. Keep the icon cache
     // bounded so idle RSS does not grow with every visited settings page.
     QPixmapCache::setCacheLimit(4096);
+    // The capture overlay is a layer-shell surface that covers every normal
+    // window. Dialogs opened during capture must be promoted onto the overlay
+    // layer so they stay visible and interactive.
+    adqt::widgets::AdModalService::setWindowSurfacePreparer(
+        [](QWidget* surface, QWidget*) {
+            if (snow_shot::platform::linux::captureOverlayVisible()) {
+                static_cast<void>(snow_shot::platform::linux::prepareLayerOverlay(
+                    surface, QStringLiteral("snow-shot-modal"),
+                    snow_shot::platform::linux::LayerOverlayKeyboard::Exclusive));
+            }
+        });
 #endif
     snow_shot::app::SingleInstanceCoordinator singleInstance(std::move(reservation));
     if (earlyDiagnostics) {

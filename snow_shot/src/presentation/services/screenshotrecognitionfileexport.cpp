@@ -1,5 +1,6 @@
 #include "../../qtcompat.h"
 #include "snow_shot/presentation/screenshotrecognitionfileexport.h"
+#include "snow_shot/presentation/components/capturedialogs.h"
 #include "snow_shot/storage/exportfilename.h"
 #include "snow_shot/presentation/screenshotdocumentexport.h"
 #include "screenshotexportfiletransfer_p.h"
@@ -546,6 +547,12 @@ bool ScreenshotRecognitionFileExport::confirmOverwrite(QWidget* owner, const QSt
     dialog.button(QMessageBox::No)
         ->setText(message(QT_TRANSLATE_NOOP("ScreenshotRecognitionFileExport", "Cancel")));
     dialog.setDefaultButton(QMessageBox::No);
+#ifdef Q_OS_LINUX
+    // Overwrite confirmation is a native child of the capture overlay; promote it
+    // above the overlay layer so it is visible while the capture is still open.
+    static_cast<void>(snow_shot::platform::linux::prepareDialogAboveCaptureOverlay(
+        &dialog, owner, QStringLiteral("snow-shot-message-box")));
+#endif
     return dialog.exec() == QMessageBox::Yes;
 }
 

@@ -320,6 +320,11 @@ class AdModal final : public QObject {
   void setContentWidget(QWidget* widget);
   QWidget* takeContentWidget();
 
+  // Creates (if needed) and returns the native top-level surface used by a
+  // window-mode modal. Callers on Linux/Wayland use this before open() to
+  // configure the surface as layer-shell when the owner is a capture overlay.
+  QWidget* ensureWindowSurface();
+
   QWidget* footerWidget() const;
   void setFooterWidget(QWidget* widget);
   QWidget* takeFooterWidget();
@@ -467,6 +472,9 @@ class AdModal final : public QObject {
   void releaseOverlay();
   int preferredPanelWidth() const;
   void syncOverlayGeometry();
+  // Lets the host application adjust the native window-mode surface right
+  // before it is mapped (for example, to place it above a platform overlay).
+  void prepareSurfaceForShow();
   void syncWindowModeGeometry(bool preservePosition = false);
   void refreshLayout();
   void refreshTexts();
@@ -594,6 +602,11 @@ class AdModal final : public QObject {
 class AdModalService final {
  public:
   using ActionHandler = std::function<void(AdModal*)>;
+  // Invoked immediately before a window-mode surface is shown, with the modal's
+  // native top-level widget and its owner window (may be null for detached
+  // modals). Host applications use it for platform-specific window placement,
+  // such as promoting the surface above a layer-shell overlay on Wayland.
+  using WindowSurfacePreparer = std::function<void(QWidget* surface, QWidget* ownerWindow)>;
 
   struct Request {
     std::optional<AdModal::Preset> preset;
@@ -631,6 +644,9 @@ class AdModalService final {
   static AdModal* showWarning(const Request& request = {}, QWidget* ownerWindow = nullptr);
   static AdModal* showConfirm(const Request& request = {}, QWidget* ownerWindow = nullptr);
   static void closeAll();
+
+  static void setWindowSurfacePreparer(WindowSurfacePreparer preparer);
+  [[nodiscard]] static const WindowSurfacePreparer& windowSurfacePreparer();
 
  private:
   static AdModal* showStaticRequest(const Request& request, AdModal::Preset defaultPreset,

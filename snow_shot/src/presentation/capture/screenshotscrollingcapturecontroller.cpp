@@ -181,7 +181,8 @@ struct ScreenshotScrollingCaptureController::Impl {
         if (const auto* toolbar = context.overlayCoordinator.toolbar();
             toolbar && toolbar->isVisible()) {
             if (const auto* host = toolbar->paletteHost())
-                toolbarPanels = host->surfaceHostRegion().translated(host->mapToGlobal(QPoint()));
+                toolbarPanels =
+                    host->surfaceHostRegion().translated(toolbar->hostGlobalPosition());
         }
         const QRectF thumbnail =
             layout->overlay->isVisible()

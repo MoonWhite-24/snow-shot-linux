@@ -7,6 +7,7 @@
 #include "snow_shot/presentation/screenshotsavepreviewcanvas.h"
 #include "snow_shot/storage/settingsadapters.h"
 #include "snow_shot/storage/exportfilename.h"
+#include "snow_shot/presentation/components/capturedialogs.h"
 #include "imageexporteditor_p.h"
 #include "screenshotsavefooter.h"
 #include "screenshotsaveresult.h"
@@ -107,7 +108,7 @@ class SaveContent final : public ImageExportEditor {
         directoryLayout->addWidget(m_directory);
         addField("Save path", directory, "directory");
         connect(m_directory, &DirectoryPathInput::browseRequested, this, [this] {
-            const QString path = QFileDialog::getExistingDirectory(
+            const QString path = snow_shot::presentation::capture_dialogs::getExistingDirectory(
                 window(), tr("Select save directory"), m_directory->text());
             if (!path.isEmpty())
                 m_directory->setText(path);
@@ -479,8 +480,9 @@ class SaveContent final : public ImageExportEditor {
         path->lineEdit()->setObjectName(QStringLiteral("savePathValueInput"));
         path->browseButton()->setObjectName(QStringLiteral("savePathValueBrowseButton"));
         connect(path, &DirectoryPathInput::browseRequested, path, [this, path] {
-            const QString directory = QFileDialog::getExistingDirectory(
-                window(), tr("Select save directory"), path->text());
+            const QString directory =
+                snow_shot::presentation::capture_dialogs::getExistingDirectory(
+                    window(), tr("Select save directory"), path->text());
             if (!directory.isEmpty())
                 path->setText(directory);
         });
@@ -816,6 +818,8 @@ bool ScreenshotSaveAsFileDialog::open(QObject* lifetime, QWidget* owner,
     QObject::connect(modal, &AdModal::finished, modal, &QObject::deleteLater);
     if (lifetime != owner)
         QObject::connect(owner, &QObject::destroyed, modal, &AdModal::reject);
+    // The window surface is promoted above a visible capture overlay by the
+    // application-wide AdModal surface preparer (see main.cpp).
     modal->open();
     // Preserve the display owner for centering and lifetime, while making the native dialog
     // an owned window of the toolbar. Raising an owner cannot cover its owned dialog.
